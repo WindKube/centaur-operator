@@ -105,8 +105,9 @@ func (c *ClientCache) Client(ctx context.Context, conn *centaurv1alpha1.Connecti
 	cl, err := client.New(conn.Spec.Endpoint, string(apiKey),
 		client.WithUserAgent(userAgent),
 		client.WithHTTPClient(&http.Client{
-			Timeout:   30 * time.Second,
-			Transport: &limitedTransport{limiter: e.limiter, next: http.DefaultTransport},
+			Timeout:       30 * time.Second,
+			Transport:     &limitedTransport{limiter: e.limiter, next: http.DefaultTransport},
+			CheckRedirect: func(*http.Request, []*http.Request) error { return http.ErrUseLastResponse },
 		}))
 	if err != nil {
 		return nil, &InvalidConfigError{Err: err}
