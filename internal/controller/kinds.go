@@ -27,10 +27,14 @@ import (
 func Dependents() []skeleton.Dependent {
 	return []skeleton.Dependent{
 		{Object: &centaurv1alpha1.Role{}, List: &centaurv1alpha1.RoleList{}},
+		{Object: &centaurv1alpha1.StaticSecret{}, List: &centaurv1alpha1.StaticSecretList{}},
 	}
 }
 
 // SetupKinds registers the controller of every kind built on the skeleton.
 func SetupKinds(mgr ctrl.Manager, cfg *skeleton.Config) error {
-	return skeleton.Setup(mgr, cfg, roleKind)
+	if err := skeleton.Setup(mgr, cfg, roleKind); err != nil {
+		return err
+	}
+	return skeleton.Setup(mgr, cfg, staticSecretKind)
 }

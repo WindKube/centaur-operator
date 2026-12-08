@@ -2,4 +2,5 @@
 resources:
 - centaur_v1alpha1_connection.yaml
 - centaur_v1alpha1_role.yaml
+- centaur_v1alpha1_staticsecret.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

@@ -69,6 +69,14 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 - `kubectl get role` is the RBAC Role: use `kubectl get crole`, `roles.centaur.windkube.com` or `kubectl get centaur`.
 - Envtest Centaur specs use `syncPeriod: 10s` on the Connection so drift correction and out-of-band recreation show up within the `Eventually` window.
 
+### StaticSecret
+
+- `StaticSecret` (`csecret`) sends the full document on every `PUT` (omitted keys are cleared). Its `source` is a union (`env`, `awsSecretsManager`, `awsSSM`, `onePassword`, `onePasswordConnect`, `tokenBroker`, `controlPlane`) mapped to the API's `source_type` + `config` in `staticsecret_document.go`.
+- CEL mirrors the provider's validators: exactly one of `injectConfig`/`replaceConfig` for `custom`; `github_token` allows no `injectConfig`, only the canonical `replaceConfig` and rules on `api.github.com`, `github.com`, `api.githubcopilot.com`; `rules: []` is rejected for `github_token` (the server only fills its defaults when no rules are sent). foreignIDs `infra-*` and `ssr_*` are rejected.
+- The comparison fills the server's `github_token` defaults first (`withServerDefaults`: `GITHUB_TOKEN` in `Authorization`, `require: false`, three host rules), treats null and `[]` alike and compares source config values as strings, so resyncs don't flap. `TestStaticSecretMatches` covers it without a cluster.
+- `controlPlane` values come only from an opted-in Secret (`s.ReadSecret`) and are pushed when its resourceVersion differs from `status.sourceSecretVersion` (`SecretValuePushed`). Value drift in Centaur is invisible: the API never returns it.
+- A Go client drops `rules: []` (`omitempty`), so the CEL spec for it sends an unstructured object, as `kubectl apply` would.
+
 ## Project Structure
 
 **Single-group layout (default):**
