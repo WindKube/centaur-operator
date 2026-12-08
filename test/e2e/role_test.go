@@ -141,7 +141,7 @@ var _ = Describe("Role", Ordered, func() {
 		}).Should(Succeed())
 	})
 
-	It("keeps its Connection until the role is deleted", func() {
+	It("keeps its Connection until the role is deleted, and leaves the role it did not adopt", func(ctx context.Context) {
 		_, err := kubectl("delete", "connection/roles", "--wait=false")
 		Expect(err).NotTo(HaveOccurred())
 		Eventually(func(g Gomega) {
@@ -150,6 +150,8 @@ var _ = Describe("Role", Ordered, func() {
 
 		_, err = kubectl("delete", "roles.centaur.windkube.com/e2e-foreign", "--timeout=2m")
 		Expect(err).NotTo(HaveOccurred())
+		_, err = centaur.LookupRole(ctx, "e2e-foreign")
+		Expect(err).NotTo(HaveOccurred(), "the operator deleted a role it did not own")
 		_, err = kubectl("wait", "--for=delete", "connection/roles", "--timeout=2m")
 		Expect(err).NotTo(HaveOccurred())
 	})
