@@ -29,7 +29,7 @@ spec:
               metadata:
                 name: platform
               status:
-                (starts_with(id, 'role_')): true
+                (starts_with(id || '', 'role_')): true
                 (conditions[?type == 'Ready']):
                   - status: 'True'
                     reason: Reconciled
