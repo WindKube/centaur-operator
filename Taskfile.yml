@@ -11,8 +11,7 @@ vars:
     sh: go list -m sigs.k8s.io/controller-runtime | awk '{print $NF}'
   ENVTEST_K8S_VERSION:
     sh: go list -m k8s.io/api | awk '{print $NF}' | sed -E 's/^v?[0-9]+\.([0-9]+).*/1.\1/'
-  YEAR:
-    sh: date +%Y
+  BOILERPLATE_YEAR: '2026'
 
   LOCALBIN: '{{.ROOT_DIR}}/bin'
   CONTROLLER_GEN: '{{.LOCALBIN}}/controller-gen-{{.CONTROLLER_TOOLS_VERSION}}'
@@ -43,7 +42,7 @@ tasks:
     desc: Generate DeepCopy, DeepCopyInto and DeepCopyObject implementations
     deps: [tool:controller-gen]
     cmds:
-      - '"{{.CONTROLLER_GEN}}" object:headerFile="hack/boilerplate.go.txt",year={{.YEAR}} paths="./..."'
+      - '"{{.CONTROLLER_GEN}}" object:headerFile="hack/boilerplate.go.txt",year={{.BOILERPLATE_YEAR}} paths="./..."'
 
   fmt:
     desc: Run go fmt
