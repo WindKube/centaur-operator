@@ -1,0 +1,14 @@
+apiVersion: centaur.windkube.com/v1alpha1
+kind: Role
+metadata:
+  labels:
+    app.kubernetes.io/name: centaur-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: platform
+spec:
+  connectionRef:
+    name: centaur
+  foreignID: platform
+  name: Platform team
+  labels:
+    team: platform

@@ -1,4 +1,5 @@
 ## Append samples of your project ##
 resources:
 - centaur_v1alpha1_connection.yaml
+- centaur_v1alpha1_role.yaml
 # +kubebuilder:scaffold:manifestskustomizesamples

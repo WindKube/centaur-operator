@@ -44,7 +44,13 @@ import (
 
 	centaurv1alpha1 "github.com/WindKube/centaur-operator/api/v1alpha1"
 	"github.com/WindKube/centaur-operator/internal/centaur"
+	"github.com/WindKube/centaur-operator/internal/skeleton"
 	// +kubebuilder:scaffold:imports
+)
+
+const (
+	testOwnerID    = "envtest"
+	connectionName = "centaur"
 )
 
 var (
@@ -147,6 +153,13 @@ func startManager() {
 		Recorder:   recorder,
 		Dependents: Dependents(),
 	}).SetupWithManager(mgr)).To(Succeed())
+	Expect(SetupKinds(mgr, &skeleton.Config{
+		Client:                mgr.GetClient(),
+		Clients:               clients,
+		Recorder:              recorder,
+		OwnerID:               testOwnerID,
+		DefaultDeletionPolicy: centaurv1alpha1.DeletionPolicyDelete,
+	})).To(Succeed())
 
 	go func() {
 		defer GinkgoRecover()
@@ -158,6 +171,10 @@ func requireCentaur() {
 	if centaurEndpoint == "" {
 		Skip("needs Centaur: Docker is unavailable and CENTAUR_ENDPOINT is unset")
 	}
+}
+
+func randomID() string {
+	return "envtest-" + rand.String(10)
 }
 
 func newNamespace() string {

@@ -24,6 +24,7 @@ rules:
   - centaur.windkube.com
   resources:
   - connections
+  - roles
   verbs:
   - get
   - list
@@ -34,12 +35,14 @@ rules:
   - centaur.windkube.com
   resources:
   - connections/finalizers
+  - roles/finalizers
   verbs:
   - update
 - apiGroups:
   - centaur.windkube.com
   resources:
   - connections/status
+  - roles/status
   verbs:
   - get
   - patch

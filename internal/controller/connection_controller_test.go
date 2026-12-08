@@ -34,7 +34,7 @@ const apiKeyKey = "api-key"
 
 func newConnection(ns, endpoint string) *centaurv1alpha1.Connection {
 	return &centaurv1alpha1.Connection{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "centaur"},
+		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: connectionName},
 		Spec: centaurv1alpha1.ConnectionSpec{
 			Endpoint:        endpoint,
 			APIKeySecretRef: centaurv1alpha1.SecretKeySelector{Name: "centaur-api-key", Key: apiKeyKey},
