@@ -27,6 +27,7 @@ import (
 	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	centaurv1alpha1 "github.com/WindKube/centaur-operator/api/v1alpha1"
+	"github.com/WindKube/centaur-operator/internal/centaur"
 )
 
 const apiKeyKey = "api-key"
@@ -43,7 +44,10 @@ func newConnection(ns, endpoint string) *centaurv1alpha1.Connection {
 
 func newAPIKeySecret(ns, key string) *corev1.Secret {
 	return &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Namespace: ns, Name: "centaur-api-key"},
+		ObjectMeta: metav1.ObjectMeta{
+			Namespace: ns, Name: "centaur-api-key",
+			Labels: map[string]string{centaur.SecretLabel: "true"},
+		},
 		StringData: map[string]string{apiKeyKey: key},
 	}
 }
@@ -93,6 +97,19 @@ var _ = Describe("Connection", func() {
 		Expect(conn.Finalizers).To(ContainElement(centaurv1alpha1.Finalizer))
 
 		Expect(k8sClient.Create(ctx, newAPIKeySecret(ns, "key"))).To(Succeed())
+		Eventually(connReady(conn)).Should(Equal(centaurv1alpha1.ReasonAPIError))
+	})
+
+	It("refuses a Secret without the opt-in label", func() {
+		secret := newAPIKeySecret(ns, "key")
+		secret.Labels = nil
+		Expect(k8sClient.Create(ctx, secret)).To(Succeed())
+		conn := newConnection(ns, "http://127.0.0.1:1")
+		Expect(k8sClient.Create(ctx, conn)).To(Succeed())
+		Eventually(connReady(conn)).Should(Equal(centaurv1alpha1.ReasonSecretNotAllowed))
+
+		secret.Labels = map[string]string{centaur.SecretLabel: "true"}
+		Expect(k8sClient.Update(ctx, secret)).To(Succeed())
 		Eventually(connReady(conn)).Should(Equal(centaurv1alpha1.ReasonAPIError))
 	})
 

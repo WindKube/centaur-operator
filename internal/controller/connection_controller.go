@@ -88,7 +88,8 @@ func (r *ConnectionReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 	if probeErr != nil {
 		return ctrl.Result{}, probeErr
 	}
-	if reason == centaurv1alpha1.ReasonSecretNotFound {
+	switch reason {
+	case centaurv1alpha1.ReasonSecretNotFound, centaurv1alpha1.ReasonSecretNotAllowed, centaurv1alpha1.ReasonEndpointNotAllowed:
 		return ctrl.Result{}, nil
 	}
 	return skeleton.Done(conn)
@@ -99,10 +100,16 @@ func (r *ConnectionReconciler) Reconcile(ctx context.Context, req ctrl.Request) 
 func (r *ConnectionReconciler) probe(ctx context.Context, conn *centaurv1alpha1.Connection) (metav1.ConditionStatus, string, string, error) {
 	c, err := r.Clients.Client(ctx, conn)
 	var secretErr *centaur.SecretNotFoundError
+	var notAllowedErr *centaur.SecretNotAllowedError
+	var endpointErr *centaur.EndpointNotAllowedError
 	var configErr *centaur.InvalidConfigError
 	switch {
 	case errors.As(err, &secretErr):
 		return metav1.ConditionFalse, centaurv1alpha1.ReasonSecretNotFound, secretErr.Error(), nil
+	case errors.As(err, &notAllowedErr):
+		return metav1.ConditionFalse, centaurv1alpha1.ReasonSecretNotAllowed, err.Error(), nil
+	case errors.As(err, &endpointErr):
+		return metav1.ConditionFalse, centaurv1alpha1.ReasonEndpointNotAllowed, err.Error(), nil
 	case errors.As(err, &configErr):
 		return metav1.ConditionFalse, centaurv1alpha1.ReasonInvalidSpec, err.Error(), nil
 	case err != nil:

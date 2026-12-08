@@ -98,6 +98,7 @@ tasks:
       - |
         key="$(KUBECTL="{{.KUBECTL}}" test/e2e/centaur/mint-api-key.sh)"
         {{.KUBECTL}} -n centaur create secret generic centaur-api-key --from-literal=api-key="$key"
+        {{.KUBECTL}} -n centaur label secret centaur-api-key centaur.windkube.com/secret=true
 
   e2e:deploy:
     desc: Build and load the manager image, deploy Centaur and the operator into the Kind cluster

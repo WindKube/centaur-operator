@@ -59,6 +59,9 @@ func setupCentaur() {
 	cmd.Stdin = strings.NewReader(centaurAPIKey)
 	_, err = utils.Run(cmd)
 	Expect(err).NotTo(HaveOccurred())
+	_, err = utils.Run(exec.Command("kubectl", "-n", testNamespace, "label", "secret", apiKeySecret,
+		"centaur.windkube.com/secret=true"))
+	Expect(err).NotTo(HaveOccurred())
 }
 
 func teardownCentaur() {

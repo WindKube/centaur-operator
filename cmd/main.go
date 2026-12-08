@@ -20,6 +20,7 @@ import (
 	"crypto/tls"
 	"flag"
 	"os"
+	"strings"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
@@ -83,6 +84,15 @@ func main() {
 	flag.StringVar(&metricsCertKey, "metrics-cert-key", "tls.key", "The name of the metrics server key file.")
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
+	var allowedEndpoints []string
+	flag.Func("allowed-endpoints", "Comma-separated URL prefixes Connections may point at (default: any).", func(v string) error {
+		for e := range strings.SplitSeq(v, ",") {
+			if e = strings.TrimSpace(e); e != "" {
+				allowedEndpoints = append(allowedEndpoints, e)
+			}
+		}
+		return nil
+	})
 	opts := zap.Options{
 		Development: true,
 	}
@@ -183,7 +193,11 @@ func main() {
 		os.Exit(1)
 	}
 
-	clients := &centaur.ClientCache{Metadata: mgr.GetClient(), Secrets: mgr.GetAPIReader()}
+	clients := &centaur.ClientCache{
+		Metadata:         mgr.GetClient(),
+		Secrets:          mgr.GetAPIReader(),
+		AllowedEndpoints: allowedEndpoints,
+	}
 	recorder := mgr.GetEventRecorder("centaur-operator")
 	if err := (&controller.ConnectionReconciler{
 		Client:     mgr.GetClient(),

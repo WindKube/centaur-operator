@@ -31,7 +31,7 @@ import (
 func TestClientCache(t *testing.T) {
 	ctx := context.Background()
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "key"},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "key", Labels: map[string]string{SecretLabel: "true"}},
 		Data:       map[string][]byte{"api-key": []byte("k1")},
 	}
 	kube := fake.NewClientBuilder().WithObjects(secret).Build()
@@ -74,6 +74,28 @@ func TestClientCache(t *testing.T) {
 		t.Error("rate limit changed: limiter was kept")
 	}
 
+	conn.Generation = 3
+	cache.AllowedEndpoints = []string{"https://other.example.com"}
+	var endpointErr *EndpointNotAllowedError
+	if _, err := cache.Client(ctx, conn); !errors.As(err, &endpointErr) {
+		t.Errorf("endpoint not allowed: got %v, want EndpointNotAllowedError", err)
+	}
+	cache.AllowedEndpoints = nil
+
+	unlabelled := &corev1.Secret{
+		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "plain"},
+		Data:       map[string][]byte{"api-key": []byte("k")},
+	}
+	if err := kube.Create(ctx, unlabelled); err != nil {
+		t.Fatal(err)
+	}
+	conn.Spec.APIKeySecretRef.Name = "plain"
+	var notAllowed *SecretNotAllowedError
+	if _, err := cache.Client(ctx, conn); !errors.As(err, &notAllowed) {
+		t.Errorf("unlabelled Secret: got %v, want SecretNotAllowedError", err)
+	}
+	conn.Spec.APIKeySecretRef.Name = "key"
+
 	conn.Spec.APIKeySecretRef.Key = "missing"
 	conn.Generation = 3
 	var notFound *SecretNotFoundError
@@ -83,5 +105,25 @@ func TestClientCache(t *testing.T) {
 	conn.Spec.APIKeySecretRef.Name = "gone"
 	if _, err := cache.Client(ctx, conn); !errors.As(err, &notFound) {
 		t.Errorf("missing Secret: got %v, want SecretNotFoundError", err)
+	}
+}
+
+func TestEndpointAllowed(t *testing.T) {
+	allowed := []string{"https://console.example.com/", "http://api-rs.centaur.svc:8080"}
+	for endpoint, want := range map[string]bool{
+		"https://console.example.com":          true,
+		"https://console.example.com/":         true,
+		"https://console.example.com/sub":      true,
+		"https://console.example.com.evil.com": false,
+		"http://api-rs.centaur.svc:8080":       true,
+		"http://api-rs.centaur.svc:80800":      false,
+		"https://evil.example.com":             false,
+	} {
+		if got := EndpointAllowed(endpoint, allowed); got != want {
+			t.Errorf("EndpointAllowed(%q) = %v, want %v", endpoint, got, want)
+		}
+	}
+	if !EndpointAllowed("https://anything", nil) {
+		t.Error("an empty allow list must allow any endpoint")
 	}
 }

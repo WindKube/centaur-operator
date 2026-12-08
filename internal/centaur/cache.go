@@ -18,15 +18,12 @@ package centaur
 
 import (
 	"context"
-	"fmt"
 	"net/http"
 	"sync"
 	"time"
 
 	"github.com/WindKube/terraform-provider-centaur/pkg/client"
 	"golang.org/x/time/rate"
-	corev1 "k8s.io/api/core/v1"
-	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"k8s.io/apimachinery/pkg/types"
 	ctrlclient "sigs.k8s.io/controller-runtime/pkg/client"
 
@@ -34,11 +31,6 @@ import (
 )
 
 const userAgent = "centaur-operator"
-
-// SecretNotFoundError means the API key Secret or its key is missing.
-type SecretNotFoundError struct{ Msg string }
-
-func (e *SecretNotFoundError) Error() string { return e.Msg }
 
 // InvalidConfigError means the Connection's endpoint or API key is unusable.
 type InvalidConfigError struct{ Err error }
@@ -53,6 +45,8 @@ type ClientCache struct {
 	Metadata ctrlclient.Reader
 	// Secrets reads the Secret value uncached, so no Secret data is cached cluster-wide.
 	Secrets ctrlclient.Reader
+	// AllowedEndpoints are the URL prefixes Connections may use; empty allows any.
+	AllowedEndpoints []string
 
 	mu      sync.Mutex
 	entries map[types.NamespacedName]*entry
@@ -69,13 +63,14 @@ type entry struct {
 // Client returns the cached client for conn, building it when needed.
 func (c *ClientCache) Client(ctx context.Context, conn *centaurv1alpha1.Connection) (*client.Client, error) {
 	key := types.NamespacedName{Namespace: conn.Namespace, Name: conn.Name}
+	if !EndpointAllowed(conn.Spec.Endpoint, c.AllowedEndpoints) {
+		return nil, &EndpointNotAllowedError{Endpoint: conn.Spec.Endpoint, Allowed: c.AllowedEndpoints}
+	}
 	ref := conn.Spec.APIKeySecretRef
 	secretKey := types.NamespacedName{Namespace: conn.Namespace, Name: ref.Name}
-
-	meta := &metav1.PartialObjectMetadata{}
-	meta.SetGroupVersionKind(corev1.SchemeGroupVersion.WithKind("Secret"))
-	if err := c.Metadata.Get(ctx, secretKey, meta); err != nil {
-		return nil, secretErr(err, ref.Name)
+	meta, err := SecretMetadata(ctx, c.Metadata, secretKey)
+	if err != nil {
+		return nil, err
 	}
 
 	c.mu.Lock()
@@ -86,13 +81,9 @@ func (c *ClientCache) Client(ctx context.Context, conn *centaurv1alpha1.Connecti
 	}
 	c.mu.Unlock()
 
-	secret := &corev1.Secret{}
-	if err := c.Secrets.Get(ctx, secretKey, secret); err != nil {
-		return nil, secretErr(err, ref.Name)
-	}
-	apiKey, ok := secret.Data[ref.Key]
-	if !ok || len(apiKey) == 0 {
-		return nil, &SecretNotFoundError{Msg: fmt.Sprintf("Secret %q has no key %q", ref.Name, ref.Key)}
+	apiKey, secretRV, err := ReadSecretKey(ctx, c.Secrets, secretKey, ref.Key)
+	if err != nil {
+		return nil, err
 	}
 
 	qps, burst := rateLimit(conn)
@@ -112,7 +103,7 @@ func (c *ClientCache) Client(ctx context.Context, conn *centaurv1alpha1.Connecti
 	if err != nil {
 		return nil, &InvalidConfigError{Err: err}
 	}
-	e.generation, e.secretRV, e.client = conn.Generation, secret.ResourceVersion, cl
+	e.generation, e.secretRV, e.client = conn.Generation, secretRV, cl
 	if c.entries == nil {
 		c.entries = map[types.NamespacedName]*entry{}
 	}
@@ -138,13 +129,6 @@ func rateLimit(conn *centaurv1alpha1.Connection) (qps, burst int32) {
 		}
 	}
 	return qps, burst
-}
-
-func secretErr(err error, name string) error {
-	if ctrlclient.IgnoreNotFound(err) == nil {
-		return &SecretNotFoundError{Msg: fmt.Sprintf("Secret %q not found", name)}
-	}
-	return err
 }
 
 type limitedTransport struct {

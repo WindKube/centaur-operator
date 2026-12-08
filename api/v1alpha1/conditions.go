@@ -27,6 +27,8 @@ const (
 	ReasonReferenceNotReady  = "ReferenceNotReady"
 	ReasonPrincipalNotFound  = "PrincipalNotFound"
 	ReasonSecretNotFound     = "SecretNotFound"
+	ReasonSecretNotAllowed   = "SecretNotAllowed"
+	ReasonEndpointNotAllowed = "EndpointNotAllowed"
 	ReasonAlreadyExists      = "AlreadyExists"
 	ReasonConflict           = "Conflict"
 	ReasonInvalidSpec        = "InvalidSpec"
