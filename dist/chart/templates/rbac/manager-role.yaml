@@ -41,18 +41,40 @@ rules:
   - centaur.windkube.com
   resources:
   - connections/finalizers
+  - roleassignments/finalizers
   - roles/finalizers
+  - secretgrants/finalizers
+  - staticsecrets/finalizers
   verbs:
   - update
 - apiGroups:
   - centaur.windkube.com
   resources:
   - connections/status
+  - principalsandboxaccesses/status
+  - roleassignments/status
   - roles/status
+  - secretgrants/status
+  - staticsecrets/status
   verbs:
   - get
   - patch
   - update
+- apiGroups:
+  - centaur.windkube.com
+  resources:
+  - principalsandboxaccesses
+  - roleassignments
+  - secretgrants
+  - staticsecrets
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
 - apiGroups:
   - events.k8s.io
   resources:
