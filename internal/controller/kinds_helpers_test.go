@@ -98,3 +98,24 @@ func principalGrants(principalID string) []string {
 	}
 	return ids
 }
+
+// createRole creates a role out of band and deletes it after the spec.
+func createRole() *centaurclient.Role {
+	GinkgoHelper()
+	fid := randomID()
+	r, err := centaurAPI.PutRole(ctx, fid, centaurclient.RoleInput{ForeignID: fid})
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(func() { _ = centaurAPI.DeleteRole(ctx, r.ID) })
+	return r
+}
+
+func principalRoles(principalID string) []string {
+	GinkgoHelper()
+	roles, err := centaurAPI.ListPrincipalRoles(ctx, principalID)
+	Expect(err).NotTo(HaveOccurred())
+	ids := make([]string, 0, len(roles))
+	for _, r := range roles {
+		ids = append(ids, r.ID)
+	}
+	return ids
+}

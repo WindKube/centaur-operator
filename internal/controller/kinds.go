@@ -29,6 +29,7 @@ func Dependents() []skeleton.Dependent {
 		{Object: &centaurv1alpha1.Role{}, List: &centaurv1alpha1.RoleList{}},
 		{Object: &centaurv1alpha1.StaticSecret{}, List: &centaurv1alpha1.StaticSecretList{}},
 		{Object: &centaurv1alpha1.SecretGrant{}, List: &centaurv1alpha1.SecretGrantList{}},
+		{Object: &centaurv1alpha1.RoleAssignment{}, List: &centaurv1alpha1.RoleAssignmentList{}},
 	}
 }
 
@@ -40,5 +41,8 @@ func SetupKinds(mgr ctrl.Manager, cfg *skeleton.Config) error {
 	if err := skeleton.Setup(mgr, cfg, staticSecretKind); err != nil {
 		return err
 	}
-	return skeleton.Setup(mgr, cfg, secretGrantKind)
+	if err := skeleton.Setup(mgr, cfg, secretGrantKind); err != nil {
+		return err
+	}
+	return skeleton.Setup(mgr, cfg, roleAssignmentKind)
 }
