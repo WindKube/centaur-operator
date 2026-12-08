@@ -11,3 +11,5 @@ spec:
     error: 30s
   execution:
     failFast: true
+    # Tests apply the same samples, whose foreignIDs are global in Centaur.
+    parallel: 1
