@@ -85,7 +85,7 @@ func main() {
 	flag.BoolVar(&enableHTTP2, "enable-http2", false,
 		"If set, HTTP/2 will be enabled for the metrics and webhook servers")
 	var allowedEndpoints []string
-	flag.Func("allowed-endpoints", "Comma-separated URL prefixes Connections may point at (default: any).", func(v string) error {
+	flag.Func("allowed-endpoints", "Comma-separated URL prefixes Connections may use (default: any).", func(v string) error {
 		for e := range strings.SplitSeq(v, ",") {
 			if e = strings.TrimSpace(e); e != "" {
 				allowedEndpoints = append(allowedEndpoints, e)

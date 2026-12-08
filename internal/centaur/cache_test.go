@@ -28,11 +28,16 @@ import (
 	centaurv1alpha1 "github.com/WindKube/centaur-operator/api/v1alpha1"
 )
 
+const (
+	secretName = "key"
+	secretKey  = "api-key"
+)
+
 func TestClientCache(t *testing.T) {
 	ctx := context.Background()
 	secret := &corev1.Secret{
-		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "key", Labels: map[string]string{SecretLabel: "true"}},
-		Data:       map[string][]byte{"api-key": []byte("k1")},
+		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: secretName, Labels: map[string]string{SecretLabel: "true"}},
+		Data:       map[string][]byte{secretKey: []byte("k1")},
 	}
 	kube := fake.NewClientBuilder().WithObjects(secret).Build()
 	cache := &ClientCache{Metadata: kube, Secrets: kube}
@@ -40,7 +45,7 @@ func TestClientCache(t *testing.T) {
 		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "c", Generation: 1},
 		Spec: centaurv1alpha1.ConnectionSpec{
 			Endpoint:        "https://console.example.com",
-			APIKeySecretRef: centaurv1alpha1.SecretKeySelector{Name: "key", Key: "api-key"},
+			APIKeySecretRef: centaurv1alpha1.SecretKeySelector{Name: secretName, Key: secretKey},
 		},
 	}
 
@@ -53,7 +58,7 @@ func TestClientCache(t *testing.T) {
 	}
 	limiter := cache.entries[types.NamespacedName{Namespace: "ns", Name: "c"}].limiter
 
-	secret.Data["api-key"] = []byte("k2")
+	secret.Data[secretKey] = []byte("k2")
 	if err := kube.Update(ctx, secret); err != nil {
 		t.Fatal(err)
 	}
@@ -84,7 +89,7 @@ func TestClientCache(t *testing.T) {
 
 	unlabelled := &corev1.Secret{
 		ObjectMeta: metav1.ObjectMeta{Namespace: "ns", Name: "plain"},
-		Data:       map[string][]byte{"api-key": []byte("k")},
+		Data:       map[string][]byte{secretKey: []byte("k")},
 	}
 	if err := kube.Create(ctx, unlabelled); err != nil {
 		t.Fatal(err)
@@ -94,7 +99,7 @@ func TestClientCache(t *testing.T) {
 	if _, err := cache.Client(ctx, conn); !errors.As(err, &notAllowed) {
 		t.Errorf("unlabelled Secret: got %v, want SecretNotAllowedError", err)
 	}
-	conn.Spec.APIKeySecretRef.Name = "key"
+	conn.Spec.APIKeySecretRef.Name = secretName
 
 	conn.Spec.APIKeySecretRef.Key = "missing"
 	conn.Generation = 3
