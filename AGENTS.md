@@ -10,6 +10,7 @@ The kubebuilder Makefile is replaced by `Taskfile.yml` ([Task](https://taskfile.
 - `kubebuilder create api` / `create webhook` run `make generate` unless given `--make=false`: always pass it, then run `task manifests generate`. Don't use `create api --ssa`: it regex-edits the Makefile.
 - `kubebuilder init` takes the project name from the directory unless given `--project-name centaur-operator`; a worktree dir name leaks into namespaces and resource names.
 - `test/e2e` shells out to `task docker:build|install|deploy|undeploy|uninstall`, so Task must be on `PATH`. `task test-e2e` sets `CERT_MANAGER_INSTALL_SKIP=true` (no webhooks) and deletes the Kind cluster afterwards unless `KEEP_CLUSTER=1`. Kind does not run under rootless Docker without systemd `Delegate=yes`.
+- The repository uses the SHA-256 git object format. `actions/checkout` below v7 can't fetch its refs (`couldn't find remote ref <64 hex>`), so keep checkout at v7+ in every workflow, including ones kubebuilder regenerates.
 - `task verify` (CI) fails when `task manifests generate` or `go mod tidy` changes anything.
 
 ### Resolving kubebuilder autoupdate runs
