@@ -261,6 +261,17 @@ tasks:
     cmds:
       - '"{{.KUSTOMIZE}}" build config/default | {{.KUBECTL}} delete --ignore-not-found={{.IGNORE_NOT_FOUND}} -f -'
 
+  update-centaur:
+    desc: Move the tested Centaur version (e2e api-rs image, Sandbox CRD, README); the provider module must pin the same one
+    requires:
+      vars: [VERSION]
+    cmds:
+      - |
+        crd="$(curl -fsSL https://raw.githubusercontent.com/paradigmxyz/centaur/{{.VERSION}}/contrib/chart/charts/agent-sandbox/crds/agents.x-k8s.io_sandboxes.yaml)"
+        sed -i.bak -E 's/^(    newTag: ).*/\1{{.VERSION}}/' test/e2e/centaur/kustomization.yaml && rm test/e2e/centaur/kustomization.yaml.bak
+        sed -i.bak -E '/Tested against Centaur/s/v[0-9]+\.[0-9]+\.[0-9]+/{{.VERSION}}/g' README.md && rm README.md.bak
+        printf '%s\n' "$crd" > test/e2e/centaur/sandbox-crd.yaml
+
   helm:lint:
     desc: Lint the Helm chart
     deps: [tool:helm]

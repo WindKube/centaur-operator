@@ -56,6 +56,11 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 - Renovate (`renovate.json`) covers Go modules, action digests, the api-rs tag in `test/e2e/centaur/kustomization.yaml` (kustomize manager, grouped with the provider module as `centaur`), and `# renovate:`-annotated `Taskfile.yml` vars incl. `KIND_NODE_IMAGE` (grouped with Kind). Annotate any new tool var the same way. Its regexes run without the multiline flag: anchor on `\n`, not `^`.
 - Preview a draft from a branch with `gh workflow run release-drafter.yml --ref <branch> -f from=<tag> -f dry-run=true`; the config is read from that branch.
 
+### Docs and the tested Centaur version
+
+- The tested Centaur version is the provider module's `centaurtest.CentaurVersion` (envtest has no override). `task update-centaur VERSION=vYYYY.MM.N` moves the e2e api-rs tag, re-vendors the Sandbox CRD and rewrites the README "Tested against" panel; `TestCentaurVersionInSync` fails until all three match, so a Renovate PR bumping only the api-rs image stays red until the provider pins the same version.
+- The README documents user-facing behaviour per kind (example, adoption default, semantics); a new kind adds its row to the Kinds table and a section, plus any new status reason to the reasons table. `docs/design.md` holds the why, `docs/argocd.md` the Argo CD health check (wildcard key `centaur.windkube.com_*`; tested with gopher-lua, Argo CD's interpreter).
+
 ## Controllers
 
 - Every kind is namespaced, in category `centaur`, with a short name (`cconn`, `crole`, ...). Status is `observedGeneration`, `lastSyncTime` and one `Ready` condition whose reasons are the constants in `api/v1alpha1/conditions.go`; don't invent new ones.
