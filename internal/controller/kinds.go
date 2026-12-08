@@ -15,9 +15,19 @@ limitations under the License.
 */
 package controller
 
-import "github.com/WindKube/centaur-operator/internal/skeleton"
+import (
+	ctrl "sigs.k8s.io/controller-runtime"
 
-// Dependents lists every kind that references a Connection. Add each new kind here.
+	"github.com/WindKube/centaur-operator/internal/skeleton"
+)
+
+// Dependents lists every kind that references a Connection. Add each new kind
+// here and in SetupKinds.
 func Dependents() []skeleton.Dependent {
 	return []skeleton.Dependent{}
+}
+
+// SetupKinds registers the controller of every kind built on the skeleton.
+func SetupKinds(mgr ctrl.Manager, cfg *skeleton.Config) error {
+	return nil
 }

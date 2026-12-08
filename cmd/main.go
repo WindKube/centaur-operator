@@ -19,6 +19,7 @@ package main
 import (
 	"crypto/tls"
 	"flag"
+	"fmt"
 	"os"
 	"strings"
 
@@ -39,6 +40,7 @@ import (
 	centaurv1alpha1 "github.com/WindKube/centaur-operator/api/v1alpha1"
 	"github.com/WindKube/centaur-operator/internal/centaur"
 	"github.com/WindKube/centaur-operator/internal/controller"
+	"github.com/WindKube/centaur-operator/internal/skeleton"
 	// +kubebuilder:scaffold:imports
 )
 
@@ -94,11 +96,28 @@ func main() {
 			}
 			return nil
 		})
+	var ownerID, defaultDeletionPolicy string
+	var maxConcurrentReconciles int
+	flag.StringVar(&ownerID, "owner-id", "centaur-operator",
+		"Stamped on the Centaur objects this operator creates; stable across cluster rebuilds, unique per cluster.")
+	flag.StringVar(&defaultDeletionPolicy, "default-deletion-policy", string(centaurv1alpha1.DeletionPolicyDelete),
+		"Deletion policy for resources without spec.deletionPolicy: Delete or Orphan.")
+	flag.IntVar(&maxConcurrentReconciles, "max-concurrent-reconciles", 2, "Concurrent reconciles per kind.")
 	opts := zap.Options{
 		Development: true,
 	}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
+	switch centaurv1alpha1.DeletionPolicy(defaultDeletionPolicy) {
+	case centaurv1alpha1.DeletionPolicyDelete, centaurv1alpha1.DeletionPolicyOrphan:
+	default:
+		fmt.Fprintf(os.Stderr, "--default-deletion-policy must be Delete or Orphan, got %q\n", defaultDeletionPolicy)
+		os.Exit(1)
+	}
+	if ownerID == "" {
+		fmt.Fprintln(os.Stderr, "--owner-id must not be empty")
+		os.Exit(1)
+	}
 
 	ctrl.SetLogger(zap.New(zap.UseFlagOptions(&opts)))
 
@@ -200,6 +219,14 @@ func main() {
 		AllowedEndpoints: allowedEndpoints,
 	}
 	recorder := mgr.GetEventRecorder("centaur-operator")
+	kindConfig := &skeleton.Config{
+		Client:                  mgr.GetClient(),
+		Clients:                 clients,
+		Recorder:                recorder,
+		OwnerID:                 ownerID,
+		DefaultDeletionPolicy:   centaurv1alpha1.DeletionPolicy(defaultDeletionPolicy),
+		MaxConcurrentReconciles: maxConcurrentReconciles,
+	}
 	if err := (&controller.ConnectionReconciler{
 		Client:     mgr.GetClient(),
 		Clients:    clients,
@@ -207,6 +234,10 @@ func main() {
 		Dependents: controller.Dependents(),
 	}).SetupWithManager(mgr); err != nil {
 		setupLog.Error(err, "Failed to create controller", "controller", "connection")
+		os.Exit(1)
+	}
+	if err := controller.SetupKinds(mgr, kindConfig); err != nil {
+		setupLog.Error(err, "Failed to create controllers")
 		os.Exit(1)
 	}
 	// +kubebuilder:scaffold:builder
