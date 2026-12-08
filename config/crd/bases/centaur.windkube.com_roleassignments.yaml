@@ -162,6 +162,9 @@ spec:
                 minItems: 1
                 type: array
                 x-kubernetes-list-type: atomic
+                x-kubernetes-validations:
+                - message: roles entries must be unique
+                  rule: self.all(x, self.exists_one(y, y == x))
             required:
             - connectionRef
             - principal

@@ -119,10 +119,11 @@ func syncRoleAssignment(ctx context.Context, s *roleAssignmentScope) error {
 	errs := &entryErrors{total: len(obj.Spec.Roles)}
 	assignments := make([]centaurv1alpha1.AssignmentStatus, 0, len(obj.Spec.Roles))
 	inSpec := map[string]bool{}
+	entryByRole := map[string]string{}
 	for _, r := range obj.Spec.Roles {
 		key := roleEntryKey(r)
 		inSpec[key] = true
-		as, err := syncAssignment(ctx, s, r, prev[key], held)
+		as, err := syncAssignment(ctx, s, r, prev[key], held, entryByRole)
 		as.Role = key
 		as.Ready = err == nil
 		as.Message = ""
@@ -132,7 +133,7 @@ func syncRoleAssignment(ctx context.Context, s *roleAssignmentScope) error {
 		assignments = append(assignments, as)
 	}
 	for key, a := range prev {
-		if inSpec[key] || !a.Managed {
+		if inSpec[key] || !a.Managed || entryByRole[a.RoleID] != "" {
 			continue
 		}
 		if err := s.API.UnassignRole(ctx, principalID, a.RoleID); err != nil && !client.IsNotFound(err) {
@@ -149,7 +150,7 @@ func syncRoleAssignment(ctx context.Context, s *roleAssignmentScope) error {
 }
 
 func syncAssignment(ctx context.Context, s *roleAssignmentScope, r centaurv1alpha1.AssignedRole,
-	prev centaurv1alpha1.AssignmentStatus, held map[string]bool) (centaurv1alpha1.AssignmentStatus, error) {
+	prev centaurv1alpha1.AssignmentStatus, held map[string]bool, entryByRole map[string]string) (centaurv1alpha1.AssignmentStatus, error) {
 	obj, principalID := s.Obj, s.Obj.Status.ID
 	roleID, err := resolveRole(ctx, s.Kube, s.API, obj.Namespace, r.RoleRef, r.Role)
 	if err != nil {
@@ -161,6 +162,11 @@ func syncAssignment(ctx context.Context, s *roleAssignmentScope, r centaurv1alph
 		}
 		prev.Managed = false
 	}
+	if other, ok := entryByRole[roleID]; ok {
+		return centaurv1alpha1.AssignmentStatus{RoleID: roleID},
+			skeleton.Terminal(centaurv1alpha1.ReasonInvalidSpec, "%s is the same role (%s) as %s", roleEntryKey(r), roleID, other)
+	}
+	entryByRole[roleID] = roleEntryKey(r)
 	as := centaurv1alpha1.AssignmentStatus{RoleID: roleID, Managed: prev.Managed}
 
 	owner, err := claimant(ctx, s.Kube, &centaurv1alpha1.RoleAssignmentList{}, assignmentClaimField,

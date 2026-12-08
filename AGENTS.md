@@ -91,6 +91,7 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 
 - `RoleAssignment` (`cra`) is one object per principal with a `roles[]` list (`roleRef` | `role{foreignID|id}`), with the same non-authoritative list semantics as SecretGrant: `status.assignments[]` tracks what it manages (`managed`), `status.id` is the principal OID, `ROLES` shows `ready/total`.
 - Principals are looked up (`GET /principals/lookup/{foreign_id}`), never created: a `PUT` by foreignID would upsert a placeholder. A missing principal is transient `PrincipalNotFound`, so the assignment converges once Centaur creates the principal on first use.
+- Repeated `roles` entries are rejected by CEL; two entries resolving to the same role make the later one `InvalidSpec`, and an in-spec entry's role is never unassigned (as in SecretGrant).
 - Every new principal already holds `infra`, so listing it adopts that assignment (default `adoptionPolicy: Always`). Removing the entry, or deleting the object with `deletionPolicy: Delete`, unassigns it, and that is permanent: defaults only apply when a principal is created.
 
 ## Project Structure

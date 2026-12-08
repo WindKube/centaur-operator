@@ -79,6 +79,33 @@ var _ = Describe("RoleAssignment", func() {
 		Expect(principalRoles(p.ID)).To(ConsistOf(r2.ID))
 	})
 
+	It("rejects repeated entries and keeps the role of an aliased entry", func() {
+		p := createPrincipal(randomID())
+		role := newRole(ns, "aliased", randomID())
+		Expect(k8sClient.Create(ctx, role)).To(Succeed())
+		Eventually(roleReady(role)).Should(Equal(centaurv1alpha1.ReasonReconciled))
+		byRef := centaurv1alpha1.AssignedRole{RoleRef: &centaurv1alpha1.LocalObjectReference{Name: role.Name}}
+		byID := centaurv1alpha1.AssignedRole{Role: &centaurv1alpha1.RoleReference{ID: new(role.Status.ID)}}
+		principal := centaurv1alpha1.PrincipalReference{ID: new(p.ID)}
+
+		err := k8sClient.Create(ctx, newRoleAssignment(ns, "repeated", principal, byRef, byRef))
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("roles entries must be unique"))
+
+		obj := newRoleAssignment(ns, "aliased", principal, byRef, byID)
+		Expect(k8sClient.Create(ctx, obj)).To(Succeed())
+		Eventually(ready(obj)).Should(Equal(centaurv1alpha1.ReasonInvalidSpec))
+		Expect(obj.Status.RolesReady).To(Equal("1/2"))
+		Expect(obj.Status.Assignments[0].Managed).To(BeTrue())
+		Expect(obj.Status.Assignments[1].Managed).To(BeFalse())
+
+		obj.Spec.Roles = obj.Spec.Roles[1:]
+		Expect(k8sClient.Update(ctx, obj)).To(Succeed())
+		Eventually(ready(obj)).Should(Equal(centaurv1alpha1.ReasonReconciled))
+		Expect(principalRoles(p.ID)).To(ContainElement(role.Status.ID))
+		Expect(eventReasons(obj)(Default)).NotTo(ContainElement(skeleton.EventDeleted))
+	})
+
 	It("waits for a principal Centaur hasn't created yet, without creating it", func() {
 		fid := randomID()
 		r1 := createRole()

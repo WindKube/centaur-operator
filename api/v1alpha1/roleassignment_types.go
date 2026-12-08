@@ -40,6 +40,7 @@ type RoleAssignmentSpec struct {
 	// +listType=atomic
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=64
+	// +kubebuilder:validation:XValidation:rule="self.all(x, self.exists_one(y, y == x))",message="roles entries must be unique"
 	Roles []AssignedRole `json:"roles"`
 }
 
