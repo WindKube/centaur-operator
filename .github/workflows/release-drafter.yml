@@ -4,6 +4,14 @@ on:
   push:
     branches: [main]
   workflow_dispatch:
+    inputs:
+      from:
+        description: Baseline ref to list changes from instead of the last release
+        required: false
+      dry-run:
+        description: Log the draft without writing it
+        type: boolean
+        default: false
 
 permissions: {}
 
@@ -21,3 +29,6 @@ jobs:
       pull-requests: read
     steps:
       - uses: release-drafter/release-drafter@d1a19e60e81a7e650d00a7de9277f87e439117ea # v7.11.0
+        with:
+          from: ${{ inputs.from }}
+          dry-run: ${{ inputs.dry-run }}
