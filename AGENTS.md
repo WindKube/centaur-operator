@@ -1,5 +1,31 @@
 # centaur-operator - AI Agent Guide
 
+## Taskfile, not Makefile
+
+The kubebuilder Makefile is replaced by `Taskfile.yml` ([Task](https://taskfile.dev)); there is no Makefile. Wherever kubebuilder docs say `make <target>`, run `task <target>` (`docker-build` -> `docker:build`, `lint-fix` -> `lint:fix`, `setup-test-e2e`/`cleanup-test-e2e` -> `kind:up`/`kind:down`). `task --list` shows them all.
+
+- Tool versions are the top-level `vars` in `Taskfile.yml`. Tools install into `./bin` as `<tool>-<version>`, so bumping a var installs the new version on the next run.
+- `.custom-gcl.yml`'s `version` must equal `GOLANGCI_LINT_VERSION`: `golangci-lint custom` builds the version in that file, but the task looks for `bin/golangci-lint-<GOLANGCI_LINT_VERSION>`.
+- golangci-lint v2.13.1 (the 4.16.0 scaffold pin) built with Go 1.27 fails typecheck on Ginkgo dot-imports (`undefined: GinkgoWriter`); v2.15.0 doesn't.
+- `kubebuilder create api` / `create webhook` run `make generate` unless given `--make=false`: always pass it, then run `task manifests generate`. Don't use `create api --ssa`: it regex-edits the Makefile.
+- `kubebuilder init` takes the project name from the directory unless given `--project-name centaur-operator`; a worktree dir name leaks into namespaces and resource names.
+- `test/e2e` shells out to `task docker:build|install|deploy|undeploy|uninstall`, so Task must be on `PATH`. `task test-e2e` sets `CERT_MANAGER_INSTALL_SKIP=true` (no webhooks) and deletes the Kind cluster afterwards unless `KEEP_CLUSTER=1`. Kind does not run under rootless Docker without systemd `Delegate=yes`.
+- The repository uses the SHA-256 git object format. `actions/checkout` below v7 can't fetch its refs (`couldn't find remote ref <64 hex>`), so keep checkout at v7+ in every workflow, including ones kubebuilder regenerates.
+- `BOILERPLATE_YEAR` is pinned, not `date +%Y`: generated files carry the year, so a moving year would make `task verify` fail every January.
+- `task verify` (CI) fails when `task manifests generate` or `go mod tidy` changes anything.
+
+### Resolving kubebuilder autoupdate runs
+
+`.github/workflows/auto_update.yml` runs `kubebuilder alpha update` weekly (kept on purpose). It is a 3-way merge against a fresh scaffold, which always contains a Makefile, so its branch usually has a modify/delete conflict on `Makefile`, and its post-merge `make manifests generate fmt vet lint-fix` step fails. To resolve its branch:
+
+1. `git rm Makefile` (and any new workflow that calls `make`).
+2. Port changed pins from the scaffold's Makefile (`CONTROLLER_TOOLS_VERSION`, `KUSTOMIZE_VERSION`, `GOLANGCI_LINT_VERSION`, ...) into the `Taskfile.yml` vars, plus `.custom-gcl.yml`, and any new or changed targets into tasks.
+3. Run `task manifests generate fmt vet lint:fix`, then `task test` and `task verify`, and commit.
+
+### Releases
+
+- Release Drafter v7 keeps a draft `v$RESOLVED_VERSION` from conventional PR titles (`feat:`, `fix:`, `docs:`, `feat!:`); `skip-changelog` hides a PR. Its `change-template` variables are `$TITLE`, `$NUMBER`, `$AUTHORS`; the `$CHANGE_*` names are left unsubstituted.
+
 ## Project Structure
 
 **Single-group layout (default):**
@@ -12,7 +38,7 @@ internal/webhook/*             Validation/defaulting (if present)
 config/crd/bases/*             Generated CRDs (DO NOT EDIT)
 config/rbac/role.yaml          Generated RBAC (DO NOT EDIT)
 config/samples/*               Example CRs (edit these)
-Makefile                       Build/test/deploy commands
+Taskfile.yml                   Build/test/deploy commands (no Makefile)
 PROJECT                        Kubebuilder metadata Auto-generated (DO NOT EDIT)
 ```
 
@@ -37,10 +63,10 @@ Multi-group layout organizes APIs by group name (e.g., `batch`, `apps`). Check t
 ## Critical Rules
 
 ### Never Edit These (Auto-Generated)
-- `config/crd/bases/*.yaml` - from `make manifests`
-- `config/rbac/role.yaml` - from `make manifests`
-- `config/webhook/manifests.yaml` - from `make manifests`
-- `**/zz_generated.*.go` - from `make generate`
+- `config/crd/bases/*.yaml` - from `task manifests`
+- `config/rbac/role.yaml` - from `task manifests`
+- `config/webhook/manifests.yaml` - from `task manifests`
+- `**/zz_generated.*.go` - from `task generate`
 - `PROJECT` - from `kubebuilder [OPTIONS]`
 
 ### Never Remove Scaffold Markers
@@ -60,21 +86,21 @@ Ensure you run them against a dedicated [Kind](https://kind.sigs.k8s.io/) cluste
 
 **After editing `*_types.go` or markers:**
 ```
-make manifests  # Regenerate CRDs/RBAC from markers
-make generate   # Regenerate DeepCopy methods
+task manifests  # Regenerate CRDs/RBAC from markers
+task generate   # Regenerate DeepCopy methods
 ```
 
 **After editing `*.go` files:**
 ```
-make lint-fix   # Auto-fix code style
-make test       # Run unit tests
+task lint:fix   # Auto-fix code style
+task test       # Run unit tests
 ```
 
 ## CLI Commands Cheat Sheet
 
 ### Create API (your own types)
 ```bash
-kubebuilder create api --group <group> --version <version> --kind <Kind>
+kubebuilder create api --make=false --group <group> --version <version> --kind <Kind>
 ```
 
 ### Deploy Image Plugin (scaffold to deploy/manage ANY container image)
@@ -83,7 +109,7 @@ Generate a controller that deploys and manages a container image (nginx, redis, 
 
 ```bash
 # Example: deploying memcached
-kubebuilder create api --group example.com --version v1alpha1 --kind Memcached \
+kubebuilder create api --make=false --group example.com --version v1alpha1 --kind Memcached \
   --image=memcached:alpine \
   --plugins=deploy-image.go.kubebuilder.io/v1-alpha
 ```
@@ -94,22 +120,22 @@ Scaffolds good-practice code: reconciliation logic, status conditions, finalizer
 ### Create Webhooks
 ```bash
 # Validation + defaulting
-kubebuilder create webhook --group <group> --version <version> --kind <Kind> \
+kubebuilder create webhook --make=false --group <group> --version <version> --kind <Kind> \
   --defaulting --programmatic-validation
 
 # Conversion webhook (for multi-version APIs)
-kubebuilder create webhook --group <group> --version v1 --kind <Kind> \
+kubebuilder create webhook --make=false --group <group> --version v1 --kind <Kind> \
   --conversion --spoke v2
 ```
 
 ### Controller for Core Kubernetes Types
 ```bash
 # Watch Pods
-kubebuilder create api --group core --version v1 --kind Pod \
+kubebuilder create api --make=false --group core --version v1 --kind Pod \
   --controller=true --resource=false
 
 # Watch Deployments
-kubebuilder create api --group apps --version v1 --kind Deployment \
+kubebuilder create api --make=false --group apps --version v1 --kind Deployment \
   --controller=true --resource=false
 ```
 
@@ -119,7 +145,7 @@ Watch resources from external APIs (cert-manager, Argo CD, Istio, etc.):
 
 ```bash
 # Example: watching cert-manager Certificate resources
-kubebuilder create api \
+kubebuilder create api --make=false \
   --group cert-manager --version v1 --kind Certificate \
   --controller=true --resource=false \
   --external-api-path=github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1 \
@@ -133,7 +159,7 @@ kubebuilder create api \
 
 ```bash
 # Example: validating external resources
-kubebuilder create webhook \
+kubebuilder create webhook --make=false \
   --group cert-manager --version v1 --kind Issuer \
   --defaulting \
   --external-api-path=github.com/cert-manager/cert-manager/pkg/apis/certmanager/v1 \
@@ -144,8 +170,8 @@ kubebuilder create webhook \
 ## Testing & Development
 
 ```bash
-make test              # Run unit tests (uses envtest: real K8s API + etcd)
-make run               # Run locally (uses current kubeconfig context)
+task test              # Run unit tests (uses envtest: real K8s API + etcd)
+task run               # Run locally (uses current kubeconfig context)
 ```
 
 Tests use **Ginkgo + Gomega** (BDD style). Check `suite_test.go` for setup.
@@ -154,12 +180,12 @@ Tests use **Ginkgo + Gomega** (BDD style). Check `suite_test.go` for setup.
 
 ```bash
 # 1. Regenerate manifests
-make manifests generate
+task manifests generate
 
 # 2. Build & deploy
 export IMG=<registry>/<project>:tag
-make docker-build docker-push IMG=$IMG  # Or: kind load docker-image $IMG --name <cluster>
-make deploy IMG=$IMG
+task docker:build docker:push IMG=$IMG  # Or: kind load docker-image $IMG --name <cluster>
+task deploy IMG=$IMG
 
 # 3. Test
 kubectl apply -k config/samples/
@@ -242,7 +268,7 @@ log.Error(err, "Failed to create Pod", "name", name)
 The **deploy-image plugin** scaffolds a complete controller following good practices. Use it as a reference implementation:
 
 ```bash
-kubebuilder create api --group example --version v1alpha1 --kind MyApp \
+kubebuilder create api --make=false --group example --version v1alpha1 --kind MyApp \
   --image=<your-image> --plugins=deploy-image.go.kubebuilder.io/v1-alpha
 ```
 
@@ -254,7 +280,7 @@ Generated code includes: status conditions (`metav1.Condition`), finalizers, own
 
 ```bash
 # Generate dist/install.yaml from Kustomize manifests
-make build-installer IMG=<registry>/<project>:tag
+task build-installer IMG=<registry>/<project>:tag
 ```
 
 **Key points:**
@@ -274,15 +300,7 @@ kubebuilder edit --plugins=helm/v2-alpha                      # Generates dist/c
 kubebuilder edit --plugins=helm/v2-alpha --output-dir=charts  # Generates charts/chart/
 ```
 
-**For development:**
-```bash
-make helm-deploy IMG=<registry>/<project>:<tag>          # Deploy manager via Helm
-make helm-deploy IMG=$IMG HELM_EXTRA_ARGS="--set ..."    # Deploy with custom values
-make helm-status                                         # Show release status
-make helm-uninstall                                      # Remove release
-make helm-history                                        # View release history
-make helm-rollback                                       # Rollback to previous version
-```
+**For development:** the plugin adds `helm-*` Makefile targets and a `test-chart.yml` workflow that calls `make`. Port the targets to `helm:*` tasks, then delete the Makefile and that workflow.
 
 **For end users/production:**
 ```bash
@@ -298,7 +316,7 @@ helm install my-release ./<output-dir>/chart/ --namespace <ns> --create-namespac
 
 ```bash
 export IMG=<registry>/<project>:<version>
-make docker-build docker-push IMG=$IMG
+task docker:build docker:push IMG=$IMG
 ```
 
 ## References
