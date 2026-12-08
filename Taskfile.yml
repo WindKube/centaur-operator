@@ -312,5 +312,5 @@ tasks:
     status:
       - test -x "{{.LOCALBIN}}/{{.NAME}}-{{.VERSION}}"
     cmds:
-      - GOBIN="{{.LOCALBIN}}" go install {{.PKG}}@{{.VERSION}}
+      - GOBIN="{{.LOCALBIN}}" GOTOOLCHAIN=auto go install {{.PKG}}@{{.VERSION}}
       - mv "{{.LOCALBIN}}/{{.NAME}}" "{{.LOCALBIN}}/{{.NAME}}-{{.VERSION}}"
