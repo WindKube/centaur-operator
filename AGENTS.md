@@ -38,6 +38,15 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 
 - Release Drafter v7 keeps a draft `v$RESOLVED_VERSION` from conventional PR titles (`feat:`, `fix:`, `docs:`, `feat!:`); `skip-changelog` hides a PR. Its `change-template` variables are `$TITLE`, `$NUMBER`, `$AUTHORS`; the `$CHANGE_*` names are left unsubstituted.
 
+## Controllers
+
+- Every kind is namespaced, in category `centaur`, with a short name (`cconn`, `crole`, ...). Status is `observedGeneration`, `lastSyncTime` and one `Ready` condition whose reasons are the constants in `api/v1alpha1/conditions.go`; don't invent new ones.
+- `task test` runs the envtest suite against a real Console: `internal/controller/suite_test.go` starts `centaurtest.Start` (provider's `pkg/centaurtest`, Docker) or uses `CENTAUR_ENDPOINT`/`CENTAUR_API_KEY`. Without Docker, specs that call `requireCentaur()` skip. The stack takes ~20s once images are pulled.
+- `internal/centaur.ClientCache` keeps one client per Connection, rebuilt when the Connection's generation or its API key Secret's resourceVersion changes. The resourceVersion comes from the metadata cache (`WatchesMetadata` on Secrets, so list/watch on all Secrets but no data); the value is read uncached through `mgr.GetAPIReader()`. The token bucket (`spec.rateLimit`) is a `RoundTripper` and survives key rotation.
+- The Connection probe is `GET /roles/lookup/infra`: a 404 still proves the endpoint and key work; 401/403 is `Unauthorized`.
+- A Connection keeps its finalizer while any kind listed in `controller.Dependents()` references it through the `.spec.connectionRef.name` field index; register every new kind there.
+- Gomega's default `Eventually` timeout is raised to 1m in the suite: the first reconcile waits for informer sync.
+
 ## Project Structure
 
 **Single-group layout (default):**
