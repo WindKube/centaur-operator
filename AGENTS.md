@@ -39,6 +39,17 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 - Release Drafter v7 keeps a draft `v$RESOLVED_VERSION` from conventional PR titles (`feat:`, `fix:`, `docs:`, `feat!:`); `skip-changelog` hides a PR. Its `change-template` variables are `$TITLE`, `$NUMBER`, `$AUTHOR`, `$AUTHORS`; the `$CHANGE_*` names are left unsubstituted. `$AUTHORS` also mentions commit co-authors (`@claude`), so the template uses `@$AUTHOR`.
 - Preview a draft from a branch with `gh workflow run release-drafter.yml --ref <branch> -f from=<tag> -f dry-run=true`; the config is read from that branch.
 
+## Controllers
+
+- Every kind is namespaced, in category `centaur`, with a short name (`cconn`, `crole`, ...). Status is `observedGeneration`, `lastSyncTime` and one `Ready` condition whose reasons are the constants in `api/v1alpha1/conditions.go`; don't invent new ones.
+- `task test` runs the envtest suite against a real Console: `internal/controller/suite_test.go` starts `centaurtest.Start` (provider's `pkg/centaurtest`, Docker) or uses `CENTAUR_ENDPOINT`/`CENTAUR_API_KEY`. Without Docker, specs that call `requireCentaur()` skip. The stack takes ~20s once images are pulled.
+- `internal/centaur.ClientCache` keeps one client per Connection, rebuilt when the Connection's generation or its API key Secret's resourceVersion changes. The resourceVersion comes from the metadata cache (`WatchesMetadata` on Secrets, so list/watch on all Secrets but no data); the value is read uncached through `mgr.GetAPIReader()`. The token bucket (`spec.rateLimit`) is a `RoundTripper` and survives key rotation.
+- The operator reads only Secrets labelled `centaur.windkube.com/secret: "true"` (`centaur.SecretMetadata` checks the label from the metadata cache, `centaur.ReadSecretKey` again on the uncached read): otherwise anyone who can create a Connection, or a StaticSecret with a `controlPlane` source, could have the operator send any Secret in the namespace to an endpoint they control. Missing label -> `SecretNotAllowed`. Use these two helpers for every Secret read.
+- `--allowed-endpoints` (comma-separated URL prefixes, empty = any) restricts Connection endpoints; a prefix matches itself or anything under `prefix/`, never `prefix.evil.com`. Violations are `EndpointNotAllowed`. The API key client doesn't follow redirects.
+- The Connection probe is `GET /roles/lookup/infra`, which api-rs recreates on every start, so only a 2xx is Ready. A 404 means the endpoint isn't a Console (wrong host, proxy default backend, missing path prefix): `InvalidSpec`. 401/403 is `Unauthorized`.
+- A Connection keeps its finalizer while any kind listed in `controller.Dependents()` references it through the `.spec.connectionRef.name` field index; register every new kind there.
+- Gomega's default `Eventually` timeout is raised to 1m in the suite: the first reconcile waits for informer sync.
+
 ## Project Structure
 
 **Single-group layout (default):**

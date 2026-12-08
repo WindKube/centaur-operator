@@ -1,0 +1,13 @@
+apiVersion: centaur.windkube.com/v1alpha1
+kind: Connection
+metadata:
+  labels:
+    app.kubernetes.io/name: centaur-operator
+    app.kubernetes.io/managed-by: kustomize
+  name: centaur
+spec:
+  endpoint: https://console.example.com
+  # The Secret must be labelled centaur.windkube.com/secret: "true".
+  apiKeySecretRef:
+    name: centaur-api-key
+    key: api-key

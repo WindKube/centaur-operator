@@ -38,7 +38,7 @@ jobs:
   test:
     name: Unit and envtest tests
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 30
     permissions:
       contents: read
     steps:
