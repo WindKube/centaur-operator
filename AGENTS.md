@@ -58,7 +58,8 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 5. `Delete(ctx, s)` deletes `s.Status.ID`; a 404 is success. It is not called when `status.id` is empty or the policy is `Orphan`.
 6. Ownership (labelled kinds): stamp `s.OwnerLabels()` on create (`skeleton.WithOwnerLabels`), compare with them included, and call `s.CheckAdoption(labels, "Role \"x\"")` before adopting an object found by foreignID. `IfOwned` adopts only `k8s.windkube.com/owner=<--owner-id>` + `k8s.windkube.com/resource=<ns>/<name>`; the same owner with another resource is `Conflict`. Kinds without labels pick `DefaultAdoption: Always` to adopt an identical existing object.
 7. References: `skeleton.ResolveRef(ctx, s.Kube, ns, name, &v1alpha1.Role{})` returns a CR's `status.id` (`ReferenceNotFound`/`ReferenceNotReady`, transient); `skeleton.ResolveExisting(ctx, id, foreignID, what, reason, lookup)` takes an OID as is or looks a foreignID up (`ReferenceNotFound`, or `PrincipalNotFound` for principals). Register `skeleton.IndexField(mgr, &Kind{}, ".spec.x.roleRef.name", ...)` and `b.Watches(&v1alpha1.Role{}, skeleton.EnqueueByIndex(mgr.GetClient(), &KindList{}, field))` in `Kind.Watch` so a referent's change requeues its dependents.
-8. Dependents only react to a Connection's Ready status/reason or generation changes, not to its `lastSyncTime` heartbeat.
+8. Secrets: read every Secret value with `s.ReadSecret(ctx, name, key)` (uncached, returns the value and resourceVersion). It enforces the `centaur.windkube.com/secret: "true"` opt-in label (terminal `SecretNotAllowed`) and maps a missing Secret or key to a transient `SecretNotFound`. Watch Secrets with `builder.WatchesMetadata` plus a field index, as the Connection controller does; never cache Secret data.
+9. Dependents only react to a Connection's Ready status/reason or generation changes, not to its `lastSyncTime` heartbeat.
 
 ## Project Structure
 

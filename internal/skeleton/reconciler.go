@@ -17,6 +17,7 @@ package skeleton
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	"github.com/WindKube/terraform-provider-centaur/pkg/client"
@@ -141,6 +142,24 @@ func (s *Scope[T]) OwnerLabels() map[string]string {
 // CheckAdoption applies the effective adoption policy to an existing object's labels.
 func (s *Scope[T]) CheckAdoption(labels map[string]string, what string) error {
 	return CheckAdoption(s.Adoption, labels, s.cfg.OwnerID, s.Obj.GetNamespace(), s.Obj.GetName(), what)
+}
+
+// ReadSecret reads key from a Secret in the resource's namespace, uncached, and
+// returns the value and the Secret's resourceVersion. The Secret must be
+// labelled centaur.SecretLabel=true: otherwise the error is a terminal
+// SecretNotAllowed. A missing Secret or key is a transient SecretNotFound.
+func (s *Scope[T]) ReadSecret(ctx context.Context, name, key string) ([]byte, string, error) {
+	v, rv, err := centaur.ReadSecretKey(ctx, s.cfg.Clients.Secrets,
+		types.NamespacedName{Namespace: s.Obj.GetNamespace(), Name: name}, key)
+	var notFound *centaur.SecretNotFoundError
+	var notAllowed *centaur.SecretNotAllowedError
+	switch {
+	case errors.As(err, &notFound):
+		return nil, "", Transient(centaurv1alpha1.ReasonSecretNotFound, "%s", err.Error())
+	case errors.As(err, &notAllowed):
+		return nil, "", Terminal(centaurv1alpha1.ReasonSecretNotAllowed, "%s", err.Error())
+	}
+	return v, rv, err
 }
 
 // Setup registers the kind's controller.
