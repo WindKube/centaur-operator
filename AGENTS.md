@@ -61,6 +61,13 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 8. Secrets: read every Secret value with `s.ReadSecret(ctx, name, key)` (uncached, returns the value and resourceVersion). It enforces the `centaur.windkube.com/secret: "true"` opt-in label (terminal `SecretNotAllowed`) and maps a missing Secret or key to a transient `SecretNotFound`. Watch Secrets with `builder.WatchesMetadata` plus a field index, as the Connection controller does; never cache Secret data.
 9. Dependents only react to a Connection's Ready status/reason or generation changes, not to its `lastSyncTime` heartbeat.
 
+### Role
+
+- `Role` (`crole`) is the reference kind on the skeleton (`internal/controller/role_controller.go`): find by `status.id`, else look up by foreignID and adopt or create with `PUT /roles/{foreign_id}`, then compare `foreign_id`, `name` (null = "") and labels including the ownership labels, and `PUT` by OID only on a difference.
+- CEL rejects foreignIDs `infra`, `infra-*` (api-rs rewrites that role on every start) and `role_*`, keeps foreignID immutable, and reserves the `k8s.windkube.com/` label prefix for ownership labels.
+- `kubectl get role` is the RBAC Role: use `kubectl get crole`, `roles.centaur.windkube.com` or `kubectl get centaur`.
+- Envtest Centaur specs use `syncPeriod: 10s` on the Connection so drift correction and out-of-band recreation show up within the `Eventually` window.
+
 ## Project Structure
 
 **Single-group layout (default):**

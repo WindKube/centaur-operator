@@ -3,6 +3,7 @@
 # It should be run by config/default
 resources:
 - bases/centaur.windkube.com_connections.yaml
+- bases/centaur.windkube.com_roles.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
 patches:
