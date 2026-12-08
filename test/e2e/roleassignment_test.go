@@ -4,6 +4,7 @@ package e2e
 
 import (
 	"context"
+	"fmt"
 	"time"
 
 	. "github.com/onsi/ginkgo/v2"
@@ -95,12 +96,14 @@ spec:
 	})
 
 	It("waits for a principal that does not exist yet", func(ctx context.Context) {
-		apply(roleAssignmentManifest("e2e-late", "e2e-late-principal"))
+		// Principals can't be deleted, so a rerun against the same Centaur needs a new one.
+		principal := fmt.Sprintf("e2e-late-%d", GinkgoRandomSeed())
+		apply(roleAssignmentManifest("e2e-late", principal))
 		Eventually(func(g Gomega) {
 			g.Expect(ready(g, roleAssignmentResource+"e2e-late")).To(Equal("False/PrincipalNotFound"))
 		}).Should(Succeed())
 
-		late := ensurePrincipal(ctx, "e2e-late-principal")
+		late := ensurePrincipal(ctx, principal)
 		Eventually(func(g Gomega) {
 			g.Expect(ready(g, roleAssignmentResource+"e2e-late")).To(Equal("True/Reconciled"))
 			g.Expect(holdsRole(g, ctx, late.ID)).To(BeTrue())
