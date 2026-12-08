@@ -47,4 +47,13 @@ resources:
   kind: SecretGrant
   path: github.com/WindKube/centaur-operator/api/v1alpha1
   version: v1alpha1
+- api:
+    crdVersion: v1
+    namespaced: true
+  controller: true
+  domain: windkube.com
+  group: centaur
+  kind: RoleAssignment
+  path: github.com/WindKube/centaur-operator/api/v1alpha1
+  version: v1alpha1
 version: "3"

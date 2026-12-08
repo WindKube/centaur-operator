@@ -35,6 +35,7 @@ rules:
   - centaur.windkube.com
   resources:
   - connections/finalizers
+  - roleassignments/finalizers
   - roles/finalizers
   - secretgrants/finalizers
   - staticsecrets/finalizers
@@ -44,6 +45,7 @@ rules:
   - centaur.windkube.com
   resources:
   - connections/status
+  - roleassignments/status
   - roles/status
   - secretgrants/status
   - staticsecrets/status
@@ -54,6 +56,7 @@ rules:
 - apiGroups:
   - centaur.windkube.com
   resources:
+  - roleassignments
   - secretgrants
   - staticsecrets
   verbs:

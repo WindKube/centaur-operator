@@ -22,6 +22,9 @@ resources:
 # default, aiding admins in cluster management. Those roles are
 # not used by the centaur-operator itself. You can comment the following lines
 # if you do not want those helpers be installed with your Project.
+- roleassignment_admin_role.yaml
+- roleassignment_editor_role.yaml
+- roleassignment_viewer_role.yaml
 - secretgrant_admin_role.yaml
 - secretgrant_editor_role.yaml
 - secretgrant_viewer_role.yaml

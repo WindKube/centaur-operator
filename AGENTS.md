@@ -87,6 +87,12 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 - Entry errors are aggregated (`entryErrors`): Ready carries the most urgent reason (a transient one wins over terminal ones) and `status.grantsReady` (`ready/total`) feeds the `GRANTS` printer column.
 - A recreated Role or StaticSecret gets a new OID; the `roleRef`/`staticSecretRef` field indexes requeue the grant, which regrants and drops the old grant ID.
 
+### RoleAssignment
+
+- `RoleAssignment` (`cra`) is one object per principal with a `roles[]` list (`roleRef` | `role{foreignID|id}`), with the same non-authoritative list semantics as SecretGrant: `status.assignments[]` tracks what it manages (`managed`), `status.id` is the principal OID, `ROLES` shows `ready/total`.
+- Principals are looked up (`GET /principals/lookup/{foreign_id}`), never created: a `PUT` by foreignID would upsert a placeholder. A missing principal is transient `PrincipalNotFound`, so the assignment converges once Centaur creates the principal on first use.
+- Every new principal already holds `infra`, so listing it adopts that assignment (default `adoptionPolicy: Always`). Removing the entry, or deleting the object with `deletionPolicy: Delete`, unassigns it, and that is permanent: defaults only apply when a principal is created.
+
 ## Project Structure
 
 **Single-group layout (default):**
