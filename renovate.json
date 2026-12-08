@@ -1,0 +1,56 @@
+{
+  "$schema": "https://docs.renovatebot.com/renovate-schema.json",
+  "extends": ["config:recommended", "helpers:pinGitHubActionDigests", ":semanticCommitTypeAll(chore)"],
+  "labels": ["dependencies"],
+  "postUpdateOptions": ["gomodTidy"],
+  "customManagers": [
+    {
+      "customType": "regex",
+      "description": "Tool versions in Taskfile.yml vars",
+      "managerFilePatterns": ["/^Taskfile\\.yml$/"],
+      "matchStrings": [
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s+\\w+_VERSION: (?<currentValue>\\S+)",
+        "# renovate: datasource=(?<datasource>\\S+) depName=(?<depName>\\S+)\\n\\s+\\w+_IMAGE: [^:\\s]+:(?<currentValue>[^@\\s]+)@(?<currentDigest>sha256:[a-f0-9]+)"
+      ]
+    },
+    {
+      "customType": "regex",
+      "description": "golangci-lint custom build version, kept equal to GOLANGCI_LINT_VERSION",
+      "managerFilePatterns": ["/^\\.custom-gcl\\.yml$/"],
+      "matchStrings": ["\\nversion: (?<currentValue>\\S+)"],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "golangci/golangci-lint"
+    },
+    {
+      "customType": "regex",
+      "description": "Task version in workflows",
+      "managerFilePatterns": ["/^\\.github/workflows/.+\\.ya?ml$/"],
+      "matchStrings": ["go-task/setup-task@\\S+ # \\S+\\n\\s+with:\\n\\s+version: (?<currentValue>\\S+)"],
+      "datasourceTemplate": "github-releases",
+      "depNameTemplate": "go-task/task",
+      "extractVersionTemplate": "^v(?<version>.+)$"
+    }
+  ],
+  "packageRules": [
+    {
+      "description": "Keep the golangci-lint pins in one PR (AGENTS.md: they must match)",
+      "matchDepNames": ["golangci/golangci-lint"],
+      "groupName": "golangci-lint"
+    },
+    {
+      "description": "Kind and its node image move together",
+      "matchDepNames": ["sigs.k8s.io/kind", "kindest/node"],
+      "groupName": "kind"
+    },
+    {
+      "description": "Centaur baseline: the e2e api-rs image and the provider module (pkg/client, pkg/centaurtest) move together",
+      "matchDepNames": ["ghcr.io/paradigmxyz/centaur/centaur-api-rs", "github.com/WindKube/terraform-provider-centaur"],
+      "groupName": "centaur"
+    },
+    {
+      "description": "Kubernetes libraries move together",
+      "matchPackageNames": ["k8s.io/**", "sigs.k8s.io/controller-runtime"],
+      "groupName": "kubernetes"
+    }
+  ]
+}

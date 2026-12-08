@@ -48,3 +48,6 @@ cover.out
 # Release artifacts (task build-installer)
 dist/install.yaml
 dist/crds.yaml
+dist/*.tgz
+dist/chart-ref
+dist/helm-push.log
