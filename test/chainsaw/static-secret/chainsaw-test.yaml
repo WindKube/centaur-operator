@@ -1,0 +1,129 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: static-secret
+spec:
+  description: The sample StaticSecret is created in Centaur; a controlPlane value is pushed when its Secret changes.
+  steps:
+    - name: sample is Ready
+      try:
+        - apply:
+            file: ../resources/api-key-secret.yaml
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_connection.yaml
+        - patch:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: centaur
+              spec:
+                endpoint: ($values.endpoint)
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_staticsecret.yaml
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: StaticSecret
+              metadata:
+                name: github-token
+              status:
+                (starts_with(id || '', 'ssr_')): true
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Reconciled
+        - assert:
+            resource:
+              apiVersion: events.k8s.io/v1
+              kind: Event
+              type: Normal
+              reason: Created
+              regarding:
+                kind: StaticSecret
+                name: github-token
+    - name: controlPlane value pushed
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: token
+                labels:
+                  centaur.windkube.com/secret: "true"
+              stringData:
+                value: first
+        - apply:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: StaticSecret
+              metadata:
+                name: pushed
+              spec:
+                connectionRef:
+                  name: centaur
+                foreignID: (join('-', ['chainsaw', $namespace]))
+                injectConfig:
+                  header: X-Token
+                rules:
+                  - host: api.example.com
+                source:
+                  controlPlane:
+                    valueFrom:
+                      secretKeyRef:
+                        name: token
+                        key: value
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: StaticSecret
+              metadata:
+                name: pushed
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Reconciled
+        - patch:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: token
+              stringData:
+                value: second
+        - assert:
+            resource:
+              apiVersion: events.k8s.io/v1
+              kind: Event
+              type: Normal
+              reason: SecretValuePushed
+              regarding:
+                kind: StaticSecret
+                name: pushed
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: StaticSecret
+              name: pushed
+    - name: deleted
+      try:
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: StaticSecret
+              name: github-token
+        - assert:
+            resource:
+              apiVersion: events.k8s.io/v1
+              kind: Event
+              type: Normal
+              reason: Deleted
+              regarding:
+                kind: StaticSecret
+                name: github-token
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              name: centaur
