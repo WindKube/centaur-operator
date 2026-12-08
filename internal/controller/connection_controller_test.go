@@ -112,6 +112,13 @@ var _ = Describe("Connection", func() {
 	Context("against Centaur", func() {
 		BeforeEach(requireCentaur)
 
+		It("is InvalidSpec when the endpoint isn't a Console", func() {
+			Expect(k8sClient.Create(ctx, newAPIKeySecret(ns, centaurAPIKey))).To(Succeed())
+			conn := newConnection(ns, centaurEndpoint+"/not-the-api")
+			Expect(k8sClient.Create(ctx, conn)).To(Succeed())
+			Eventually(connReady(conn)).Should(Equal(centaurv1alpha1.ReasonInvalidSpec))
+		})
+
 		It("is Ready with a valid key and follows key rotation", func() {
 			secret := newAPIKeySecret(ns, "not-a-key")
 			Expect(k8sClient.Create(ctx, secret)).To(Succeed())

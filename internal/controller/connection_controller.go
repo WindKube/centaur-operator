@@ -112,8 +112,11 @@ func (r *ConnectionReconciler) probe(ctx context.Context, conn *centaurv1alpha1.
 	_, err = c.LookupRole(ctx, "infra")
 	var apiErr *client.APIError
 	switch {
-	case err == nil || client.IsNotFound(err):
+	case err == nil:
 		return metav1.ConditionTrue, centaurv1alpha1.ReasonReconciled, "Connected to " + conn.Spec.Endpoint, nil
+	case client.IsNotFound(err):
+		return metav1.ConditionFalse, centaurv1alpha1.ReasonInvalidSpec,
+			"The endpoint has no Centaur role infra, so it is not a Centaur Console API: " + err.Error(), nil
 	case errors.As(err, &apiErr) && (apiErr.StatusCode == http.StatusUnauthorized || apiErr.StatusCode == http.StatusForbidden):
 		return metav1.ConditionFalse, centaurv1alpha1.ReasonUnauthorized, "The Console rejected the API key: " + err.Error(), nil
 	default:
