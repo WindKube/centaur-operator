@@ -77,6 +77,15 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 - `controlPlane` values come only from an opted-in Secret (`s.ReadSecret`) and are pushed when its resourceVersion differs from `status.sourceSecretVersion` (`SecretValuePushed`). Value drift in Centaur is invisible: the API never returns it.
 - A Go client drops `rules: []` (`omitempty`), so the CEL spec for it sends an unstructured object, as `kubectl apply` would.
 
+### SecretGrant
+
+- `SecretGrant` (`cgrant`) is one object per grantee (`roleRef` | `role{foreignID|id}`, including the api-rs-owned `infra` role | `principal{foreignID|id}`) with a `secrets[]` list. `status.id` is the grantee OID, so the skeleton runs `Delete` only once a grantee was resolved.
+- Non-authoritative: it manages only the grants listed in `status.grants[]` (keyed by the spec entry, e.g. `staticSecretRef/token`, not by OID), so an entry whose reference can't be resolved keeps its grant, and removing an entry deletes only that grant. Grants made in the Console are never touched.
+- `POST /grants` is idempotent upstream; the controller lists the grantee's grants first and adopts an identical one (`Adopted`, default `adoptionPolicy: Always`; `Never`/`IfOwned` refuse it with `AlreadyExists`, grants carry no ownership labels).
+- Two objects claiming the same grantee/secret pair: the `.status.grants.claim` index (cluster-wide) finds the other claimant. An object that doesn't hold the claim yet yields with `Conflict` and never deletes the grant. Only when both hold it (simultaneous create) do age and namespace/name decide. `creationTimestamp` has second granularity, so never rank by age alone.
+- Entry errors are aggregated (`entryErrors`): Ready carries the most urgent reason (a transient one wins over terminal ones) and `status.grantsReady` (`ready/total`) feeds the `GRANTS` printer column.
+- A recreated Role or StaticSecret gets a new OID; the `roleRef`/`staticSecretRef` field indexes requeue the grant, which regrants and drops the old grant ID.
+
 ## Project Structure
 
 **Single-group layout (default):**

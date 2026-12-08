@@ -36,6 +36,7 @@ rules:
   resources:
   - connections/finalizers
   - roles/finalizers
+  - secretgrants/finalizers
   - staticsecrets/finalizers
   verbs:
   - update
@@ -44,6 +45,7 @@ rules:
   resources:
   - connections/status
   - roles/status
+  - secretgrants/status
   - staticsecrets/status
   verbs:
   - get
@@ -52,6 +54,7 @@ rules:
 - apiGroups:
   - centaur.windkube.com
   resources:
+  - secretgrants
   - staticsecrets
   verbs:
   - create
