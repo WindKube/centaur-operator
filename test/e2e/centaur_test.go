@@ -7,6 +7,8 @@ import (
 	"context"
 	"encoding/base64"
 	"io"
+	"net/http"
+	"net/url"
 	"os/exec"
 	"regexp"
 	"strings"
@@ -29,6 +31,7 @@ const (
 
 var (
 	centaur        *client.Client
+	centaurURL     string
 	centaurAPIKey  string
 	centaurForward *exec.Cmd
 )
@@ -47,8 +50,8 @@ func setupCentaur() {
 	centaurAPIKey = string(key)
 
 	By("port-forwarding to the Centaur API")
-	endpoint := forwardCentaurAPI()
-	centaur, err = client.New(endpoint, centaurAPIKey, client.WithUserAgent("centaur-operator-e2e"))
+	centaurURL = forwardCentaurAPI()
+	centaur, err = client.New(centaurURL, centaurAPIKey, client.WithUserAgent("centaur-operator-e2e"))
 	Expect(err).NotTo(HaveOccurred())
 
 	By("creating the test namespace with the API key Secret")
@@ -70,6 +73,24 @@ func teardownCentaur() {
 		_ = centaurForward.Process.Kill()
 		_ = centaurForward.Wait()
 	}
+}
+
+// ensurePrincipal creates the principal foreignID unless it exists. pkg/client
+// never creates principals (Centaur does on first use); a PUT by foreign ID does.
+func ensurePrincipal(ctx context.Context, foreignID string) *client.Principal {
+	req, err := http.NewRequestWithContext(ctx, http.MethodPut,
+		centaurURL+"/api/v1/principals/"+url.PathEscape(foreignID),
+		strings.NewReader(`{"data":{"name":"`+foreignID+`"}}`))
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	req.Header.Set("Authorization", "Bearer "+centaurAPIKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	_ = resp.Body.Close()
+	ExpectWithOffset(1, resp.StatusCode).To(BeNumerically("<", 300))
+	p, err := centaur.LookupPrincipal(ctx, foreignID)
+	ExpectWithOffset(1, err).NotTo(HaveOccurred())
+	return p
 }
 
 var forwardingFrom = regexp.MustCompile(`Forwarding from 127\.0\.0\.1:(\d+)`)
