@@ -1,0 +1,14 @@
+apiVersion: v2
+name: centaur-operator
+description: Kubernetes operator for Centaur Console objects
+type: application
+
+version: 0.1.0
+appVersion: "v0.1.0"
+
+keywords:
+  - kubernetes
+  - operator
+
+annotations:
+  kubebuilder.io/generated-by: kubebuilder

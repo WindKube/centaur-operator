@@ -8,6 +8,7 @@ vars:
   GOLANGCI_LINT_VERSION: v2.15.0
   KIND_VERSION: v0.33.0
   CHAINSAW_VERSION: v0.2.15
+  HELM_VERSION: v4.3.3
   ENVTEST_VERSION:
     sh: go list -m sigs.k8s.io/controller-runtime | awk '{print $NF}'
   ENVTEST_K8S_VERSION:
@@ -21,6 +22,7 @@ vars:
   GOLANGCI_LINT: '{{.LOCALBIN}}/golangci-lint-{{.GOLANGCI_LINT_VERSION}}'
   KIND: '{{.LOCALBIN}}/kind-{{.KIND_VERSION}}'
   CHAINSAW: '{{.LOCALBIN}}/chainsaw-{{.CHAINSAW_VERSION}}'
+  HELM: '{{.LOCALBIN}}/helm-{{.HELM_VERSION}}'
   KUBECTL: kubectl
   CONTAINER_TOOL: docker
 
@@ -28,6 +30,8 @@ vars:
   E2E_IMG: example.com/centaur-operator:v0.0.1
   PLATFORMS: linux/amd64,linux/arm64
   IGNORE_NOT_FOUND: 'false'
+  HELM_RELEASE: centaur-operator
+  HELM_NAMESPACE: centaur-operator-system
 
 tasks:
   default:
@@ -40,6 +44,7 @@ tasks:
     deps: [tool:controller-gen]
     cmds:
       - '"{{.CONTROLLER_GEN}}" rbac:roleName=manager-role crd webhook paths="./..." output:crd:artifacts:config=config/crd/bases'
+      - hack/sync-chart.sh
 
   generate:
     desc: Generate DeepCopy, DeepCopyInto and DeepCopyObject implementations
@@ -247,6 +252,35 @@ tasks:
     cmds:
       - '"{{.KUSTOMIZE}}" build config/default | {{.KUBECTL}} delete --ignore-not-found={{.IGNORE_NOT_FOUND}} -f -'
 
+  helm:lint:
+    desc: Lint the Helm chart
+    deps: [tool:helm]
+    cmds:
+      - '"{{.HELM}}" lint --strict dist/chart --set ownerID=lint'
+
+  helm:deploy:
+    desc: Install or upgrade the operator from dist/chart (HELM_ARGS for extra flags, e.g. --set ownerID=dev)
+    deps: [tool:helm]
+    requires:
+      vars: [IMG]
+    cmds:
+      - |
+        img='{{.IMG}}'
+        digest=""
+        case "$img" in *@*) digest="@${img#*@}"; img="${img%%@*}" ;; esac
+        repo="$(echo "$img" | sed -E 's/:[^:/]+$//')"
+        tag="$(echo "$img" | sed -nE 's/.*:([^:/]+)$/\1/p')"
+        test -n "$tag" || { echo "IMG needs a tag, e.g. repo:v1 or repo:v1@sha256:..."; exit 1; }
+        "{{.HELM}}" upgrade --install "{{.HELM_RELEASE}}" dist/chart --namespace "{{.HELM_NAMESPACE}}" --create-namespace \
+          --set manager.image.repository="$repo" --set manager.image.tag="$tag$digest" \
+          --wait --timeout 5m {{.HELM_ARGS | default ""}}
+
+  helm:uninstall:
+    desc: Uninstall the Helm release (CRDs are kept; task uninstall removes them)
+    deps: [tool:helm]
+    cmds:
+      - '"{{.HELM}}" uninstall "{{.HELM_RELEASE}}" --namespace "{{.HELM_NAMESPACE}}" --ignore-not-found --wait'
+
   verify:
     desc: Fail if generated files or go.mod are out of date
     cmds:
@@ -291,6 +325,22 @@ tasks:
     cmds:
       - task: go-install
         vars: {NAME: chainsaw, PKG: github.com/kyverno/chainsaw, VERSION: '{{.CHAINSAW_VERSION}}'}
+
+  tool:helm:
+    internal: true
+    run: once
+    status:
+      - test -x "{{.HELM}}"
+    cmds:
+      - |
+        os="$(go env GOOS)"; arch="$(go env GOARCH)"; tmp="$(mktemp -d)"
+        url="https://get.helm.sh/helm-{{.HELM_VERSION}}-$os-$arch.tar.gz"
+        curl -fsSL "$url" -o "$tmp/helm.tgz"
+        echo "$(curl -fsSL "$url.sha256sum" | awk '{print $1}')  $tmp/helm.tgz" | sha256sum -c - >/dev/null
+        tar -xzf "$tmp/helm.tgz" -C "$tmp"
+        mkdir -p "{{.LOCALBIN}}"
+        mv "$tmp/$os-$arch/helm" "{{.HELM}}"
+        rm -rf "$tmp"
 
   tool:golangci-lint:
     internal: true

@@ -44,3 +44,7 @@ cover.out
 *.swo
 *~
 *.kubeconfig
+
+# Release artifacts (task build-installer)
+dist/install.yaml
+dist/crds.yaml

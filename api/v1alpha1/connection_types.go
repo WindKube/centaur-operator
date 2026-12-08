@@ -34,7 +34,7 @@ type ConnectionSpec struct {
 	APIKeySecretRef SecretKeySelector `json:"apiKeySecretRef"`
 
 	// syncPeriod is how often dependents re-read Centaur to correct drift (±10% jitter).
-	// +kubebuilder:default="10m"
+	// Defaults to the operator's --sync-period (10m).
 	// +kubebuilder:validation:Type=string
 	// +kubebuilder:validation:XValidation:rule="duration(self) >= duration('10s')",message="syncPeriod must be at least 10s"
 	// +optional
