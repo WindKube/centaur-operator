@@ -1,0 +1,73 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: secret-grant
+spec:
+  description: The sample SecretGrant grants the sample StaticSecret to the infra role and revokes it on delete.
+  steps:
+    - name: sample is Ready
+      try:
+        - apply:
+            file: ../resources/api-key-secret.yaml
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_connection.yaml
+        - patch:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: centaur
+              spec:
+                endpoint: ($values.endpoint)
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_staticsecret.yaml
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_secretgrant.yaml
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: SecretGrant
+              metadata:
+                name: infra
+              status:
+                (starts_with(id || '', 'role_')): true
+                grantsReady: 1/1
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Reconciled
+        - assert:
+            resource:
+              apiVersion: events.k8s.io/v1
+              kind: Event
+              type: Normal
+              reason: Created
+              regarding:
+                kind: SecretGrant
+                name: infra
+    - name: deleted
+      try:
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: SecretGrant
+              name: infra
+        - assert:
+            resource:
+              apiVersion: events.k8s.io/v1
+              kind: Event
+              type: Normal
+              reason: Deleted
+              regarding:
+                kind: SecretGrant
+                name: infra
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: StaticSecret
+              name: github-token
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              name: centaur
