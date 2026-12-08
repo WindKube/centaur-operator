@@ -17,6 +17,7 @@ limitations under the License.
 package main
 
 import (
+	"context"
 	"crypto/tls"
 	"flag"
 	"fmt"
@@ -98,8 +99,9 @@ func main() {
 		})
 	var ownerID, defaultDeletionPolicy string
 	var maxConcurrentReconciles int
-	flag.StringVar(&ownerID, "owner-id", "centaur-operator",
-		"Stamped on the Centaur objects this operator creates; stable across cluster rebuilds, unique per cluster.")
+	flag.StringVar(&ownerID, "owner-id", "",
+		"Stamped on the Centaur objects this operator creates; unique per cluster. "+
+			"Defaults to cluster-<kube-system namespace UID>; set it to keep ownership across cluster rebuilds.")
 	flag.StringVar(&defaultDeletionPolicy, "default-deletion-policy", string(centaurv1alpha1.DeletionPolicyDelete),
 		"Deletion policy for resources without spec.deletionPolicy: Delete or Orphan.")
 	flag.IntVar(&maxConcurrentReconciles, "max-concurrent-reconciles", 2, "Concurrent reconciles per kind.")
@@ -112,10 +114,6 @@ func main() {
 	case centaurv1alpha1.DeletionPolicyDelete, centaurv1alpha1.DeletionPolicyOrphan:
 	default:
 		fmt.Fprintf(os.Stderr, "--default-deletion-policy must be Delete or Orphan, got %q\n", defaultDeletionPolicy)
-		os.Exit(1)
-	}
-	if ownerID == "" {
-		fmt.Fprintln(os.Stderr, "--owner-id must not be empty")
 		os.Exit(1)
 	}
 
@@ -212,6 +210,14 @@ func main() {
 		setupLog.Error(err, "Failed to start manager")
 		os.Exit(1)
 	}
+
+	if ownerID == "" {
+		if ownerID, err = skeleton.ClusterOwnerID(context.Background(), mgr.GetAPIReader()); err != nil {
+			setupLog.Error(err, "Failed to derive --owner-id from the kube-system namespace")
+			os.Exit(1)
+		}
+	}
+	setupLog.Info("Using owner ID", "ownerID", ownerID)
 
 	clients := &centaur.ClientCache{
 		Metadata:         mgr.GetClient(),

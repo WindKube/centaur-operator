@@ -16,6 +16,7 @@ limitations under the License.
 package skeleton
 
 import (
+	"context"
 	"errors"
 	"fmt"
 	"maps"
@@ -23,6 +24,9 @@ import (
 	"time"
 
 	"github.com/WindKube/terraform-provider-centaur/pkg/client"
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client/fake"
 
 	centaurv1alpha1 "github.com/WindKube/centaur-operator/api/v1alpha1"
 )
@@ -71,6 +75,17 @@ func TestOwnerLabels(t *testing.T) {
 	}
 	if got := StripOwnerLabels(all); !maps.Equal(got, user) {
 		t.Errorf("StripOwnerLabels = %v, want %v", got, user)
+	}
+}
+
+func TestClusterOwnerID(t *testing.T) {
+	ns := &corev1.Namespace{ObjectMeta: metav1.ObjectMeta{Name: "kube-system", UID: "1234"}}
+	got, err := ClusterOwnerID(context.Background(), fake.NewClientBuilder().WithObjects(ns).Build())
+	if err != nil || got != "cluster-1234" {
+		t.Fatalf("ClusterOwnerID() = %q, %v", got, err)
+	}
+	if _, err := ClusterOwnerID(context.Background(), fake.NewClientBuilder().Build()); err == nil {
+		t.Fatal("ClusterOwnerID() without kube-system succeeded")
 	}
 }
 

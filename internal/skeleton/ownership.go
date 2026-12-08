@@ -16,8 +16,13 @@ limitations under the License.
 package skeleton
 
 import (
+	"context"
 	"maps"
 	"strings"
+
+	corev1 "k8s.io/api/core/v1"
+	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
+	"sigs.k8s.io/controller-runtime/pkg/client"
 
 	centaurv1alpha1 "github.com/WindKube/centaur-operator/api/v1alpha1"
 )
@@ -27,6 +32,17 @@ const (
 	OwnerLabel    = "k8s.windkube.com/owner"
 	ResourceLabel = "k8s.windkube.com/resource"
 )
+
+// +kubebuilder:rbac:groups="",resources=namespaces,resourceNames=kube-system,verbs=get
+
+// ClusterOwnerID is the default --owner-id: the kube-system namespace UID, unique per cluster.
+func ClusterOwnerID(ctx context.Context, r client.Reader) (string, error) {
+	ns := &corev1.Namespace{}
+	if err := r.Get(ctx, client.ObjectKey{Name: metav1.NamespaceSystem}, ns); err != nil {
+		return "", err
+	}
+	return "cluster-" + string(ns.UID), nil
+}
 
 // OwnerLabels are the ownership labels for the resource namespace/name.
 func OwnerLabels(ownerID, namespace, name string) map[string]string {
