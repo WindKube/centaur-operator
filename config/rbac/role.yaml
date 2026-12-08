@@ -36,6 +36,7 @@ rules:
   resources:
   - connections/finalizers
   - roles/finalizers
+  - staticsecrets/finalizers
   verbs:
   - update
 - apiGroups:
@@ -43,10 +44,23 @@ rules:
   resources:
   - connections/status
   - roles/status
+  - staticsecrets/status
   verbs:
   - get
   - patch
   - update
+- apiGroups:
+  - centaur.windkube.com
+  resources:
+  - staticsecrets
+  verbs:
+  - create
+  - delete
+  - get
+  - list
+  - patch
+  - update
+  - watch
 - apiGroups:
   - events.k8s.io
   resources:
