@@ -33,6 +33,8 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 - `test/e2e/samples` is `config/samples` with the Connection pointed at the in-cluster api-rs; the Samples spec waits for every sample to turn Ready. `kubectl wait` has no `-k`: pipe `kubectl kustomize` into `wait -f -`.
 - Drift specs change the object through `pkg/client` and wait for `DriftCorrected`; their Connection sets `syncPeriod: 10s` (the minimum), since only the periodic resync notices drift.
 - `kubectl get role/x` is the RBAC Role: use `roles.centaur.windkube.com/x`.
+- `pkg/client` never creates principals; e2e seeds them with `PUT /api/v1/principals/{foreign_id}` (`{"data":{...}}`, an empty `data` is a 400): `ensurePrincipal` in Ginkgo, `test/e2e/centaur/ensure-principal.sh` in a Chainsaw `script` step. Principals can't be deleted, so give each scenario its own.
+- Chainsaw doesn't retry an assertion whose JMESPath errors, so guard fields that start out null: `starts_with(id || '', 'role_')`.
 - Chainsaw gets the key as `--set-string apiKey=...`; scenarios create Secret `centaur-api-key` in their ephemeral namespace from `($values.apiKey)` (`test/chainsaw/resources/api-key-secret.yaml`).
 - Tools install with `GOTOOLCHAIN=auto`: kustomize v5.8.3 needs Go 1.27 while `go.mod` (and CI's setup-go, `GOTOOLCHAIN=local`) is on 1.26.
 - golangci-lint skips `//go:build e2e` files; the scaffolded e2e code fails `lll`/`modernize` with `--build-tags e2e`.

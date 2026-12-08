@@ -1,0 +1,66 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: role-assignment
+spec:
+  description: The sample RoleAssignment assigns the sample Role to the sample principal and unassigns it on delete.
+  steps:
+    - name: sample is Ready
+      try:
+        - script:
+            content: ../../e2e/centaur/ensure-principal.sh slack-channel-C0123456789
+        - apply:
+            file: ../resources/api-key-secret.yaml
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_connection.yaml
+        - patch:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: centaur
+              spec:
+                endpoint: ($values.endpoint)
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_role.yaml
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_roleassignment.yaml
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: RoleAssignment
+              metadata:
+                name: platform-channel
+              status:
+                (starts_with(id || '', 'prn_')): true
+                rolesReady: 1/1
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Reconciled
+    - name: deleted
+      try:
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: RoleAssignment
+              name: platform-channel
+        - assert:
+            resource:
+              apiVersion: events.k8s.io/v1
+              kind: Event
+              type: Normal
+              reason: Deleted
+              regarding:
+                kind: RoleAssignment
+                name: platform-channel
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Role
+              name: platform
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              name: centaur
