@@ -1,0 +1,61 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: principal-sandbox-access
+spec:
+  description: The sample PrincipalSandboxAccess claims the sample principal; a second object for it is a Conflict.
+  steps:
+    - name: sample is Ready
+      try:
+        - script:
+            content: ../../e2e/centaur/ensure-principal.sh slack-channel-C0123456789
+        - apply:
+            file: ../resources/api-key-secret.yaml
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_connection.yaml
+        - patch:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: centaur
+              spec:
+                endpoint: ($values.endpoint)
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_principalsandboxaccess.yaml
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: PrincipalSandboxAccess
+              metadata:
+                name: platform-channel
+              status:
+                (starts_with(id || '', 'prn_')): true
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Reconciled
+    - name: second claimant
+      try:
+        - apply:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: PrincipalSandboxAccess
+              metadata:
+                name: twin
+              spec:
+                connectionRef:
+                  name: centaur
+                principal:
+                  foreignID: slack-channel-C0123456789
+                repoCache: none
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: PrincipalSandboxAccess
+              metadata:
+                name: twin
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: Conflict
