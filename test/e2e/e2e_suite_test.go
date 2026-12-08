@@ -64,9 +64,13 @@ var _ = BeforeSuite(func() {
 
 	configureKubectlKubeRC()
 	setupCertManager()
+	setupCentaur()
+	installOperator()
 })
 
 var _ = AfterSuite(func() {
+	uninstallOperator()
+	teardownCentaur()
 	teardownCertManager()
 })
 

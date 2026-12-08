@@ -1,0 +1,124 @@
+apiVersion: v1
+kind: ServiceAccount
+metadata:
+  name: api-rs
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: Role
+metadata:
+  name: api-rs-sandbox-manager
+rules:
+  - apiGroups: [""]
+    resources: ["pods"]
+    verbs: ["create", "delete", "get", "list", "patch", "watch"]
+  - apiGroups: [""]
+    resources: ["persistentvolumeclaims"]
+    verbs: ["delete", "get", "list", "watch"]
+  - apiGroups: [""]
+    resources: ["services"]
+    verbs: ["create", "delete", "get", "list", "patch", "watch"]
+  - apiGroups: [""]
+    resources: ["pods/attach", "pods/exec"]
+    verbs: ["create", "get"]
+  - apiGroups: [""]
+    resources: ["pods/log"]
+    verbs: ["get"]
+  - apiGroups: [""]
+    resources: ["secrets"]
+    verbs: ["create", "delete", "get"]
+  - apiGroups: [""]
+    resources: ["configmaps"]
+    verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
+  - apiGroups: ["apps"]
+    resources: ["deployments"]
+    verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
+  - apiGroups: ["networking.k8s.io"]
+    resources: ["networkpolicies"]
+    verbs: ["create", "delete", "get", "list", "patch", "watch"]
+  - apiGroups: ["agents.x-k8s.io"]
+    resources: ["sandboxes"]
+    verbs: ["create", "delete", "get", "list", "patch", "update", "watch"]
+---
+apiVersion: rbac.authorization.k8s.io/v1
+kind: RoleBinding
+metadata:
+  name: api-rs-sandbox-manager
+subjects:
+  - kind: ServiceAccount
+    name: api-rs
+roleRef:
+  apiGroup: rbac.authorization.k8s.io
+  kind: Role
+  name: api-rs-sandbox-manager
+---
+apiVersion: v1
+kind: Secret
+metadata:
+  name: api-rs
+stringData:
+  CENTAUR_JWT_SIGNING_SECRET: "0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e0e2e"
+  CONSOLE_SESSION_SECRET: "c0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0dec0de"
+  CENTAUR_CONSOLE_AR_ENCRYPTION_PRIMARY_KEY: "0123456789abcdef0123456789abcdef"
+  CENTAUR_CONSOLE_AR_ENCRYPTION_KEY_DERIVATION_SALT: "fedcba9876543210fedcba9876543210"
+  CENTAUR_CONSOLE_INITIAL_USER_EMAIL: "admin@centaur.local"
+  CENTAUR_CONSOLE_INITIAL_USER_PASSWORD: "centaur-e2e-admin"
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: api-rs
+spec:
+  selector:
+    app: api-rs
+  ports:
+    - port: 8080
+---
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: api-rs
+spec:
+  replicas: 1
+  selector:
+    matchLabels:
+      app: api-rs
+  template:
+    metadata:
+      labels:
+        app: api-rs
+    spec:
+      serviceAccountName: api-rs
+      containers:
+        - name: api-rs
+          image: ghcr.io/paradigmxyz/centaur/centaur-api-rs
+          envFrom:
+            - secretRef:
+                name: api-rs
+          env:
+            - name: BIND_ADDR
+              value: 0.0.0.0:8080
+            - name: RUN_MIGRATIONS
+              value: "true"
+            - name: DATABASE_TEXT_SEARCH
+              value: postgres
+            - name: DATABASE_URL
+              value: postgres://centaur:centaur@postgres:5432/centaur
+            - name: IRON_CONTROL_DATABASE_URL
+              value: postgres://centaur:centaur@postgres:5432/console
+            - name: CENTAUR_CONSOLE_PUBLIC_URL
+              value: http://console.centaur.test
+            - name: SESSION_SANDBOX_K8S_NAMESPACE
+              value: centaur
+            - name: IRON_CONTROL_URL
+              value: http://127.0.0.1:1
+            - name: IRON_CONTROL_PROXY_SYNC_URL
+              value: http://127.0.0.1:1
+            - name: WORKFLOW_DISCOVERY_URL
+              value: http://127.0.0.1:1
+          ports:
+            - containerPort: 8080
+          # /readyz never turns 200 without workflow discovery.
+          readinessProbe:
+            tcpSocket:
+              port: 8080
+            periodSeconds: 2
