@@ -54,6 +54,44 @@ jobs:
           version: 3.55.0
       - run: task test
 
+  e2e:
+    name: e2e (${{ matrix.suite }}${{ matrix.install && format(', {0}', matrix.install) || '' }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    permissions:
+      contents: read
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - suite: ginkgo
+            task: test-e2e
+            install: kustomize
+          - suite: chainsaw
+            task: test:chainsaw
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7.1.0
+        with:
+          go-version-file: go.mod
+          cache: true
+      - uses: go-task/setup-task@a00fbb05ce67b35648be3c78cbc9fd85354c757e # v2.2.0
+        with:
+          version: 3.55.0
+      - run: task ${{ matrix.task }}
+        env:
+          KEEP_CLUSTER: '1'
+          E2E_INSTALL: ${{ matrix.install }}
+      - name: Dump cluster state
+        if: failure()
+        run: |
+          kubectl get pods -A -o wide || true
+          kubectl -n centaur logs deployment/api-rs --tail=200 || true
+          kubectl -n centaur-operator-system logs deployment/centaur-operator-controller-manager --tail=200 || true
+          kubectl get events -A --sort-by=.lastTimestamp | tail -100 || true
+
   actionlint:
     name: actionlint
     runs-on: ubuntu-latest

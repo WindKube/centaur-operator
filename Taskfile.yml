@@ -7,6 +7,7 @@ vars:
   KUSTOMIZE_VERSION: v5.8.3
   GOLANGCI_LINT_VERSION: v2.15.0
   KIND_VERSION: v0.33.0
+  CHAINSAW_VERSION: v0.2.15
   ENVTEST_VERSION:
     sh: go list -m sigs.k8s.io/controller-runtime | awk '{print $NF}'
   ENVTEST_K8S_VERSION:
@@ -19,10 +20,12 @@ vars:
   ENVTEST: '{{.LOCALBIN}}/setup-envtest-{{.ENVTEST_VERSION}}'
   GOLANGCI_LINT: '{{.LOCALBIN}}/golangci-lint-{{.GOLANGCI_LINT_VERSION}}'
   KIND: '{{.LOCALBIN}}/kind-{{.KIND_VERSION}}'
+  CHAINSAW: '{{.LOCALBIN}}/chainsaw-{{.CHAINSAW_VERSION}}'
   KUBECTL: kubectl
   CONTAINER_TOOL: docker
 
   KIND_CLUSTER: centaur-operator-test-e2e
+  E2E_IMG: example.com/centaur-operator:v0.0.1
   PLATFORMS: linux/amd64,linux/arm64
   IGNORE_NOT_FOUND: 'false'
 
@@ -78,8 +81,40 @@ tasks:
     cmds:
       - '"{{.KIND}}" delete cluster --name "{{.KIND_CLUSTER}}"'
 
+  centaur:up:
+    desc: Deploy a minimal Centaur into the current cluster and store an admin API key in Secret centaur/centaur-api-key
+    deps: [tool:kustomize]
+    cmds:
+      - '"{{.KUSTOMIZE}}" build test/e2e/centaur | {{.KUBECTL}} apply --server-side -f -'
+      - '{{.KUBECTL}} -n centaur rollout status statefulset/postgres --timeout=5m'
+      - '{{.KUBECTL}} -n centaur rollout status deployment/api-rs --timeout=5m'
+      - task: centaur:api-key
+
+  centaur:api-key:
+    internal: true
+    status:
+      - '{{.KUBECTL}} -n centaur get secret centaur-api-key'
+    cmds:
+      - |
+        key="$(KUBECTL="{{.KUBECTL}}" test/e2e/centaur/mint-api-key.sh)"
+        {{.KUBECTL}} -n centaur create secret generic centaur-api-key --from-literal=api-key="$key"
+
+  e2e:deploy:
+    desc: Build and load the manager image, deploy Centaur and the operator into the Kind cluster
+    env:
+      KIND: '{{.KIND}}'
+      KIND_CLUSTER: '{{.KIND_CLUSTER}}'
+    cmds:
+      - task: docker:build
+        vars: {IMG: '{{.E2E_IMG}}'}
+      - '"{{.KIND}}" load docker-image "{{.E2E_IMG}}" --name "{{.KIND_CLUSTER}}"'
+      - task: centaur:up
+      - task: deploy
+        vars: {IMG: '{{.E2E_IMG}}'}
+      - '{{.KUBECTL}} -n centaur-operator-system rollout status deployment/centaur-operator-controller-manager --timeout=5m'
+
   test-e2e:
-    desc: Run the e2e tests on a Kind cluster (KEEP_CLUSTER=1 keeps it)
+    desc: Run the Ginkgo e2e tests on a Kind cluster (KEEP_CLUSTER=1 keeps it, E2E_INSTALL picks the install method)
     env:
       KIND: '{{.KIND}}'
       KIND_CLUSTER: '{{.KIND_CLUSTER}}'
@@ -91,7 +126,19 @@ tasks:
       - task: generate
       - task: fmt
       - task: vet
-      - go test -tags=e2e ./test/e2e/ -v -ginkgo.v
+      - go test -tags=e2e ./test/e2e/ -v -ginkgo.v -timeout 30m
+
+  test:chainsaw:
+    desc: Run the Chainsaw e2e tests on a Kind cluster with Centaur and the operator (KEEP_CLUSTER=1 keeps it)
+    deps: [tool:chainsaw]
+    cmds:
+      - defer: '{{if eq (.KEEP_CLUSTER | default "") "1"}}true{{else}}"{{.KIND}}" delete cluster --name "{{.KIND_CLUSTER}}"{{end}}'
+      - task: kind:up
+      - task: manifests
+      - task: e2e:deploy
+      - |
+        key="$({{.KUBECTL}} -n centaur get secret centaur-api-key -o jsonpath='{.data.api-key}' | base64 -d)"
+        "{{.CHAINSAW}}" test --config test/chainsaw/.chainsaw.yaml --test-dir test/chainsaw --set-string apiKey="$key"
 
   lint:
     desc: Run golangci-lint
@@ -236,6 +283,13 @@ tasks:
       - task: go-install
         vars: {NAME: kind, PKG: sigs.k8s.io/kind, VERSION: '{{.KIND_VERSION}}'}
 
+  tool:chainsaw:
+    internal: true
+    run: once
+    cmds:
+      - task: go-install
+        vars: {NAME: chainsaw, PKG: github.com/kyverno/chainsaw, VERSION: '{{.CHAINSAW_VERSION}}'}
+
   tool:golangci-lint:
     internal: true
     run: once
@@ -258,5 +312,5 @@ tasks:
     status:
       - test -x "{{.LOCALBIN}}/{{.NAME}}-{{.VERSION}}"
     cmds:
-      - GOBIN="{{.LOCALBIN}}" go install {{.PKG}}@{{.VERSION}}
+      - GOBIN="{{.LOCALBIN}}" GOTOOLCHAIN=auto go install {{.PKG}}@{{.VERSION}}
       - mv "{{.LOCALBIN}}/{{.NAME}}" "{{.LOCALBIN}}/{{.NAME}}-{{.VERSION}}"

@@ -1,0 +1,41 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: centaur-stack
+spec:
+  description: Centaur and the operator run, and the API key reaches the test namespace.
+  steps:
+    - name: stack is up
+      try:
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: api-rs
+                namespace: centaur
+              status:
+                (conditions[?type == 'Available']):
+                  - status: 'True'
+        - assert:
+            resource:
+              apiVersion: apps/v1
+              kind: Deployment
+              metadata:
+                name: centaur-operator-controller-manager
+                namespace: centaur-operator-system
+              status:
+                (conditions[?type == 'Available']):
+                  - status: 'True'
+    - name: api key secret
+      try:
+        - apply:
+            file: ../resources/api-key-secret.yaml
+        - assert:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: centaur-api-key
+              (length(data."api-key") > `0`): true

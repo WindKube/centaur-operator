@@ -22,6 +22,18 @@ The kubebuilder Makefile is replaced by `Taskfile.yml` ([Task](https://taskfile.
 2. Port changed pins from the scaffold's Makefile (`CONTROLLER_TOOLS_VERSION`, `KUSTOMIZE_VERSION`, `GOLANGCI_LINT_VERSION`, ...) into the `Taskfile.yml` vars, plus `.custom-gcl.yml`, and any new or changed targets into tasks.
 3. Run `task manifests generate fmt vet lint:fix`, then `task test` and `task verify`, and commit.
 
+### e2e on Kind (Ginkgo + Chainsaw)
+
+Both suites run against the same stack: `task centaur:up` applies `test/e2e/centaur/` (Postgres, api-rs, vendored Sandbox CRD) and stores an admin key in Secret `centaur/centaur-api-key` (key `api-key`). `task test-e2e` runs Ginkgo, `task test:chainsaw` runs `test/chainsaw/` after `task e2e:deploy`; CI runs each as an `e2e` matrix entry.
+
+- api-rs exits at startup without a reachable Kubernetes API, and creates sandboxes in `SESSION_SANDBOX_K8S_NAMESPACE` (default `centaur-sandbox-e2e`, so set it). `/readyz` never turns 200 without workflow discovery: the probe is TCP.
+- Console sign-in (`/login`, `/api/v1/console/api_keys`) only answers on `CENTAUR_CONSOLE_PUBLIC_URL`'s host and needs that exact `Origin`; `mint-api-key.sh` sends both headers and retries until sign-in returns 302.
+- Task's shell (mvdan/sh) has no `kill` and `$!` is a job id, so anything that backgrounds a process (port-forward) lives in a bash script.
+- Ginkgo shuffles top-level containers, so the operator is installed in `BeforeSuite`, not in a container's `BeforeAll`. `E2E_INSTALL` picks an entry of `installers` (`test/e2e/install_test.go`); a new install method is a map entry plus a CI matrix row.
+- Chainsaw gets the key as `--set-string apiKey=...`; scenarios create Secret `centaur-api-key` in their ephemeral namespace from `($values.apiKey)` (`test/chainsaw/resources/api-key-secret.yaml`).
+- Tools install with `GOTOOLCHAIN=auto`: kustomize v5.8.3 needs Go 1.27 while `go.mod` (and CI's setup-go, `GOTOOLCHAIN=local`) is on 1.26.
+- golangci-lint skips `//go:build e2e` files; the scaffolded e2e code fails `lll`/`modernize` with `--build-tags e2e`.
+
 ### Releases
 
 - Release Drafter v7 keeps a draft `v$RESOLVED_VERSION` from conventional PR titles (`feat:`, `fix:`, `docs:`, `feat!:`); `skip-changelog` hides a PR. Its `change-template` variables are `$TITLE`, `$NUMBER`, `$AUTHORS`; the `$CHANGE_*` names are left unsubstituted.
