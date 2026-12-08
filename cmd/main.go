@@ -23,6 +23,7 @@ import (
 	"fmt"
 	"os"
 	"strings"
+	"time"
 
 	// Import all Kubernetes client auth plugins (e.g. Azure, GCP, OIDC, etc.)
 	// to ensure that exec-entrypoint and run can make use of them.
@@ -105,11 +106,17 @@ func main() {
 	flag.StringVar(&defaultDeletionPolicy, "default-deletion-policy", string(centaurv1alpha1.DeletionPolicyDelete),
 		"Deletion policy for resources without spec.deletionPolicy: Delete or Orphan.")
 	flag.IntVar(&maxConcurrentReconciles, "max-concurrent-reconciles", 2, "Concurrent reconciles per kind.")
+	flag.DurationVar(&skeleton.DefaultSyncPeriod, "sync-period", skeleton.DefaultSyncPeriod,
+		"Drift resync period for Connections without spec.syncPeriod (at least 10s).")
 	opts := zap.Options{
 		Development: true,
 	}
 	opts.BindFlags(flag.CommandLine)
 	flag.Parse()
+	if skeleton.DefaultSyncPeriod < 10*time.Second {
+		fmt.Fprintf(os.Stderr, "--sync-period must be at least 10s, got %s\n", skeleton.DefaultSyncPeriod)
+		os.Exit(1)
+	}
 	switch centaurv1alpha1.DeletionPolicy(defaultDeletionPolicy) {
 	case centaurv1alpha1.DeletionPolicyDelete, centaurv1alpha1.DeletionPolicyOrphan:
 	default:

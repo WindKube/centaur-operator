@@ -21,6 +21,7 @@ type installer struct {
 
 var installers = map[string]installer{
 	"kustomize": {install: installWithKustomize, uninstall: uninstallWithKustomize},
+	"helm":      {install: installWithHelm, uninstall: uninstallWithHelm},
 }
 
 func selectedInstaller() installer {
@@ -65,6 +66,33 @@ func uninstallWithKustomize() {
 	_, _ = utils.Run(exec.Command("task", "undeploy", "IGNORE_NOT_FOUND=true"))
 
 	By("uninstalling CRDs")
+	_, _ = utils.Run(exec.Command("task", "uninstall", "IGNORE_NOT_FOUND=true"))
+
+	By("removing manager namespace")
+	_, _ = utils.Run(exec.Command("kubectl", "delete", "ns", namespace, "--ignore-not-found"))
+}
+
+func installWithHelm() {
+	By("creating manager namespace")
+	_, err := utils.Run(exec.Command("kubectl", "create", "ns", namespace))
+	Expect(err).NotTo(HaveOccurred(), "Failed to create namespace")
+
+	By("labeling the namespace to enforce the restricted security policy")
+	_, err = utils.Run(exec.Command("kubectl", "label", "--overwrite", "ns", namespace,
+		"pod-security.kubernetes.io/enforce=restricted"))
+	Expect(err).NotTo(HaveOccurred(), "Failed to label namespace with restricted policy")
+
+	By("installing the chart")
+	_, err = utils.Run(exec.Command("task", "helm:deploy", fmt.Sprintf("IMG=%s", managerImage),
+		"HELM_NAMESPACE="+namespace, "HELM_ARGS=--set ownerID=e2e"))
+	Expect(err).NotTo(HaveOccurred(), "Failed to install the chart")
+}
+
+func uninstallWithHelm() {
+	By("uninstalling the chart")
+	_, _ = utils.Run(exec.Command("task", "helm:uninstall", "HELM_NAMESPACE="+namespace))
+
+	By("uninstalling CRDs kept by the chart")
 	_, _ = utils.Run(exec.Command("task", "uninstall", "IGNORE_NOT_FOUND=true"))
 
 	By("removing manager namespace")

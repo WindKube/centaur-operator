@@ -30,8 +30,8 @@ import (
 	centaurv1alpha1 "github.com/WindKube/centaur-operator/api/v1alpha1"
 )
 
-// DefaultSyncPeriod applies when a Connection has no spec.syncPeriod.
-const DefaultSyncPeriod = 10 * time.Minute
+// DefaultSyncPeriod applies when a Connection has no spec.syncPeriod; set from --sync-period.
+var DefaultSyncPeriod = 10 * time.Minute
 
 // Jitter spreads d by ±10% so resyncs of many objects don't line up.
 func Jitter(d time.Duration) time.Duration {

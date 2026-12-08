@@ -63,10 +63,10 @@ var _ = Describe("Connection", func() {
 		ns = newNamespace()
 	})
 
-	It("defaults syncPeriod and rateLimit", func() {
+	It("defaults rateLimit and leaves syncPeriod to the operator", func() {
 		conn := newConnection(ns, "https://console.example.com")
 		Expect(k8sClient.Create(ctx, conn)).To(Succeed())
-		Expect(conn.Spec.SyncPeriod.Duration).To(Equal(10 * time.Minute))
+		Expect(conn.Spec.SyncPeriod).To(BeNil())
 		Expect(*conn.Spec.RateLimit).To(Equal(centaurv1alpha1.RateLimit{QPS: 5, Burst: 10}))
 	})
 

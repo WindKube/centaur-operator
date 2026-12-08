@@ -32,6 +32,7 @@ jobs:
           version: 3.55.0
       - run: task lint:config
       - run: task lint
+      - run: task helm:lint
       - name: Generated files and go.mod are up to date
         run: task verify
 
@@ -67,6 +68,9 @@ jobs:
           - suite: ginkgo
             task: test-e2e
             install: kustomize
+          - suite: ginkgo
+            task: test-e2e
+            install: helm
           - suite: chainsaw
             task: test:chainsaw
     steps:

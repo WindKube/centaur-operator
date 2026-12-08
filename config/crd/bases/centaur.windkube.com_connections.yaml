@@ -108,9 +108,9 @@ spec:
                     type: integer
                 type: object
               syncPeriod:
-                default: 10m
-                description: syncPeriod is how often dependents re-read Centaur to
-                  correct drift (±10% jitter).
+                description: |-
+                  syncPeriod is how often dependents re-read Centaur to correct drift (±10% jitter).
+                  Defaults to the operator's --sync-period (10m).
                 type: string
                 x-kubernetes-validations:
                 - message: syncPeriod must be at least 10s
