@@ -7,6 +7,7 @@ resources:
 - bases/centaur.windkube.com_staticsecrets.yaml
 - bases/centaur.windkube.com_secretgrants.yaml
 - bases/centaur.windkube.com_roleassignments.yaml
+- bases/centaur.windkube.com_principalsandboxaccesses.yaml
 # +kubebuilder:scaffold:crdkustomizeresource
 
 patches:

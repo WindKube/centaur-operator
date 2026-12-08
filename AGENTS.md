@@ -94,6 +94,12 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 - Repeated `roles` entries are rejected by CEL; two entries resolving to the same role make the later one `InvalidSpec`, and an in-spec entry's role is never unassigned (as in SecretGrant).
 - Every new principal already holds `infra`, so listing it adopts that assignment (default `adoptionPolicy: Always`). Removing the entry, or deleting the object with `deletionPolicy: Delete`, unassigns it, and that is permanent: defaults only apply when a principal is created.
 
+### PrincipalSandboxAccess
+
+- `PrincipalSandboxAccess` (`csba`) has no `ManagedSpec` policies (`Managed()` returns a fresh `ManagedSpec` with only `connectionRef`) and `NoFinalizer: true`: deletion always orphans, since the API can't tell what the Console defaults were.
+- Only the set fields are compared and sent (`PUT` by OID); unset fields stay as the Console has them. The principal is looked up, never created (`PrincipalNotFound`, transient).
+- `status.id` (the principal OID) is the claim, indexed as `.status.id`: it is set only after winning `claimant` and cleared on `Conflict`, otherwise the loser would hold the claim too and the two objects could swap owners.
+
 ## Project Structure
 
 **Single-group layout (default):**
