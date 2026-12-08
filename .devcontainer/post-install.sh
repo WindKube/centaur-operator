@@ -99,6 +99,21 @@ if command -v kubectl &> /dev/null; then
   fi
 fi
 
+# Install Task (taskfile.dev)
+if ! command -v task &> /dev/null; then
+  echo "Installing task..."
+  curl -fsSL https://taskfile.dev/install.sh | sh -s -- -b /usr/local/bin v3.55.0
+  echo "task installed successfully"
+fi
+
+if command -v task &> /dev/null; then
+  if task --completion bash > "${BASH_COMPLETIONS_DIR}/task" 2>/dev/null; then
+    echo "task completion installed"
+  else
+    echo "WARNING: Failed to generate task completion"
+  fi
+fi
+
 # Generate Docker bash completion
 if command -v docker &> /dev/null; then
   if docker completion bash > "${BASH_COMPLETIONS_DIR}/docker" 2>/dev/null; then
@@ -144,6 +159,7 @@ kubebuilder version
 kubectl version --client
 docker --version
 go version
+task --version
 
 echo ""
 echo "===================================="
