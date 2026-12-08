@@ -1,0 +1,129 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: connection
+spec:
+  description: >-
+    The sample Connection turns Ready; a rejected key is Unauthorized with a Warning event;
+    a Secret without the opt-in label is SecretNotAllowed.
+  steps:
+    - name: sample is Ready
+      try:
+        - apply:
+            file: ../resources/api-key-secret.yaml
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_connection.yaml
+        - patch:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: centaur
+              spec:
+                endpoint: ($values.endpoint)
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: centaur
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Reconciled
+                (lastSyncTime != null): true
+    - name: rejected key
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: bad-key
+                labels:
+                  centaur.windkube.com/secret: "true"
+              stringData:
+                api-key: iak_not_a_real_key
+        - apply:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: bad-key
+              spec:
+                endpoint: ($values.endpoint)
+                apiKeySecretRef:
+                  name: bad-key
+                  key: api-key
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: bad-key
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: Unauthorized
+        - assert:
+            resource:
+              apiVersion: events.k8s.io/v1
+              kind: Event
+              type: Warning
+              reason: Unauthorized
+              regarding:
+                kind: Connection
+                name: bad-key
+    - name: secret not opted in
+      try:
+        - apply:
+            resource:
+              apiVersion: v1
+              kind: Secret
+              metadata:
+                name: not-opted-in
+              stringData:
+                api-key: ($values.apiKey)
+        - apply:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: not-opted-in
+              spec:
+                endpoint: ($values.endpoint)
+                apiKeySecretRef:
+                  name: not-opted-in
+                  key: api-key
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: not-opted-in
+              status:
+                (conditions[?type == 'Ready']):
+                  - status: 'False'
+                    reason: SecretNotAllowed
+    - name: deleted
+      try:
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              name: centaur
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              name: bad-key
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              name: not-opted-in
+        - error:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection

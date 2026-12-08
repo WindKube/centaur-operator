@@ -139,7 +139,8 @@ tasks:
       - task: e2e:deploy
       - |
         key="$({{.KUBECTL}} -n centaur get secret centaur-api-key -o jsonpath='{.data.api-key}' | base64 -d)"
-        "{{.CHAINSAW}}" test --config test/chainsaw/.chainsaw.yaml --test-dir test/chainsaw --set-string apiKey="$key"
+        "{{.CHAINSAW}}" test --config test/chainsaw/.chainsaw.yaml --test-dir test/chainsaw \
+          --set-string apiKey="$key" --set-string endpoint=http://api-rs.centaur.svc:8080
 
   lint:
     desc: Run golangci-lint

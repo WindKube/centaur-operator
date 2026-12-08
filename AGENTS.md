@@ -30,6 +30,7 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 - Console sign-in (`/login`, `/api/v1/console/api_keys`) only answers on `CENTAUR_CONSOLE_PUBLIC_URL`'s host and needs that exact `Origin`; `mint-api-key.sh` sends both headers and retries until sign-in returns 302.
 - Task's shell (mvdan/sh) has no `kill` and `$!` is a job id, so anything that backgrounds a process (port-forward) lives in a bash script.
 - Ginkgo shuffles top-level containers, so the operator is installed in `BeforeSuite`, not in a container's `BeforeAll`. `E2E_INSTALL` picks an entry of `installers` (`test/e2e/install_test.go`); a new install method is a map entry plus a CI matrix row.
+- `test/e2e/samples` is `config/samples` with the Connection pointed at the in-cluster api-rs; the Samples spec waits for every sample to turn Ready. `kubectl wait` has no `-k`: pipe `kubectl kustomize` into `wait -f -`.
 - Chainsaw gets the key as `--set-string apiKey=...`; scenarios create Secret `centaur-api-key` in their ephemeral namespace from `($values.apiKey)` (`test/chainsaw/resources/api-key-secret.yaml`).
 - Tools install with `GOTOOLCHAIN=auto`: kustomize v5.8.3 needs Go 1.27 while `go.mod` (and CI's setup-go, `GOTOOLCHAIN=local`) is on 1.26.
 - golangci-lint skips `//go:build e2e` files; the scaffolded e2e code fails `lll`/`modernize` with `--build-tags e2e`.
