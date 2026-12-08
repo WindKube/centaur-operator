@@ -21,6 +21,10 @@ The kubebuilder Makefile is replaced by `Taskfile.yml` ([Task](https://taskfile.
 2. Port changed pins from the scaffold's Makefile (`CONTROLLER_TOOLS_VERSION`, `KUSTOMIZE_VERSION`, `GOLANGCI_LINT_VERSION`, ...) into the `Taskfile.yml` vars, plus `.custom-gcl.yml`, and any new or changed targets into tasks.
 3. Run `task manifests generate fmt vet lint:fix`, then `task test` and `task verify`, and commit.
 
+### Releases
+
+- Release Drafter v7 keeps a draft `v$RESOLVED_VERSION` from conventional PR titles (`feat:`, `fix:`, `docs:`, `feat!:`); `skip-changelog` hides a PR. Its `change-template` variables are `$TITLE`, `$NUMBER`, `$AUTHORS`; the `$CHANGE_*` names are left unsubstituted.
+
 ## Project Structure
 
 **Single-group layout (default):**

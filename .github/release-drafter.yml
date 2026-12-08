@@ -31,7 +31,7 @@ categories:
           type: 'docs'
       - label: 'documentation'
   - title: '🧰 Maintenance'
-change-template: '- $CHANGE_TITLE ($CHANGE_REFERENCE) $CHANGE_AUTHORS'
+change-template: '- $TITLE (#$NUMBER) $AUTHORS'
 change-title-escapes: '\<*_&'
 template: |
   $CHANGES
