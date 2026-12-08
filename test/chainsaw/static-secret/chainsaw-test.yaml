@@ -29,7 +29,7 @@ spec:
               metadata:
                 name: github-token
               status:
-                (starts_with(id, 'ssr_')): true
+                (starts_with(id || '', 'ssr_')): true
                 (conditions[?type == 'Ready']):
                   - status: 'True'
                     reason: Reconciled
