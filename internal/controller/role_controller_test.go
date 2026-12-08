@@ -103,10 +103,13 @@ var _ = Describe("Role", func() {
 	It("keeps foreignID immutable", func() {
 		r := newRole(ns, "r", "immutable")
 		Expect(k8sClient.Create(ctx, r)).To(Succeed())
-		r.Spec.ForeignID = "changed"
-		err := k8sClient.Update(ctx, r)
-		Expect(apierrors.IsInvalid(err)).To(BeTrue(), "error: %v", err)
-		Expect(err.Error()).To(ContainSubstring("foreignID is immutable"))
+		Eventually(func(g Gomega) {
+			g.Expect(k8sClient.Get(ctx, client.ObjectKeyFromObject(r), r)).To(Succeed())
+			r.Spec.ForeignID = "changed"
+			err := k8sClient.Update(ctx, r)
+			g.Expect(apierrors.IsInvalid(err)).To(BeTrue(), "error: %v", err)
+			g.Expect(err.Error()).To(ContainSubstring("foreignID is immutable"))
+		}).Should(Succeed())
 	})
 
 	It("is ConnectionNotReady without a Connection", func() {
