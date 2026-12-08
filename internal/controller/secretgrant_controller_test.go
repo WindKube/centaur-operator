@@ -107,6 +107,42 @@ var _ = Describe("SecretGrant", func() {
 		Expect(roleGrants(role.Status.ID)).To(ConsistOf(secret.Status.ID))
 	})
 
+	It("rejects repeated entries and keeps the grant of an aliased entry", func() {
+		p := createPrincipal(randomID())
+		secret := newStaticSecret(ns, "aliased")
+		Expect(k8sClient.Create(ctx, secret)).To(Succeed())
+		Eventually(ready(secret)).Should(Equal(centaurv1alpha1.ReasonReconciled))
+		byRef := centaurv1alpha1.GrantedSecret{StaticSecretRef: &centaurv1alpha1.LocalObjectReference{Name: secret.Name}}
+		grantee := centaurv1alpha1.Grantee{Principal: &centaurv1alpha1.PrincipalReference{ID: new(p.ID)}}
+
+		err := k8sClient.Create(ctx, newSecretGrant(ns, "repeated", grantee, byRef, byRef))
+		Expect(err).To(HaveOccurred())
+		Expect(err.Error()).To(ContainSubstring("secrets entries must be unique"))
+
+		grant := newSecretGrant(ns, "aliased", grantee, byRef, secretByID(secret.Status.ID))
+		Expect(k8sClient.Create(ctx, grant)).To(Succeed())
+		Eventually(ready(grant)).Should(Equal(centaurv1alpha1.ReasonInvalidSpec))
+		Expect(grant.Status.GrantsReady).To(Equal("1/2"))
+		grantID := grant.Status.Grants[0].GrantID
+		Expect(grantID).To(HavePrefix("grant_"))
+		Expect(grant.Status.Grants[1].GrantID).To(BeEmpty())
+
+		grant.Spec.Secrets = grant.Spec.Secrets[1:]
+		Expect(k8sClient.Update(ctx, grant)).To(Succeed())
+		Eventually(ready(grant)).Should(Equal(centaurv1alpha1.ReasonReconciled))
+		Expect(principalGrants(p.ID)).To(ConsistOf(secret.Status.ID))
+		Expect(grant.Status.Grants).To(HaveLen(1))
+		Expect(grant.Status.Grants[0].GrantID).To(Equal(grantID))
+
+		grant.Spec.Secrets = []centaurv1alpha1.GrantedSecret{byRef, secretByID(secret.Status.ID)}
+		Expect(k8sClient.Update(ctx, grant)).To(Succeed())
+		Eventually(ready(grant)).Should(Equal(centaurv1alpha1.ReasonInvalidSpec))
+		grant.Spec.Secrets = []centaurv1alpha1.GrantedSecret{byRef}
+		Expect(k8sClient.Update(ctx, grant)).To(Succeed())
+		Eventually(ready(grant)).Should(Equal(centaurv1alpha1.ReasonReconciled))
+		Expect(principalGrants(p.ID)).To(ConsistOf(secret.Status.ID))
+	})
+
 	It("manages only its own entries on a principal", func() {
 		p := createPrincipal(randomID())
 		a, b, c := createSecret(), createSecret(), createSecret()

@@ -147,10 +147,11 @@ func syncSecretGrant(ctx context.Context, s *secretGrantScope) error {
 	errs := &entryErrors{total: len(obj.Spec.Secrets)}
 	grants := make([]centaurv1alpha1.GrantStatus, 0, len(obj.Spec.Secrets))
 	inSpec := map[string]bool{}
+	entryBySecret := map[string]string{}
 	for _, e := range obj.Spec.Secrets {
 		key := secretEntryKey(e)
 		inSpec[key] = true
-		gs, err := syncGrant(ctx, s, e, prev[key], isRole, bySecret)
+		gs, err := syncGrant(ctx, s, e, prev[key], isRole, bySecret, entryBySecret)
 		gs.Secret = key
 		gs.Ready = err == nil
 		gs.Message = ""
@@ -159,8 +160,12 @@ func syncSecretGrant(ctx context.Context, s *secretGrantScope) error {
 		}
 		grants = append(grants, gs)
 	}
+	held := map[string]bool{}
+	for _, g := range grants {
+		held[g.GrantID] = true
+	}
 	for key, g := range prev {
-		if inSpec[key] || g.GrantID == "" {
+		if inSpec[key] || g.GrantID == "" || held[g.GrantID] {
 			continue
 		}
 		if err := s.API.DeleteGrant(ctx, g.GrantID); err != nil && !client.IsNotFound(err) {
@@ -177,12 +182,17 @@ func syncSecretGrant(ctx context.Context, s *secretGrantScope) error {
 }
 
 func syncGrant(ctx context.Context, s *secretGrantScope, e centaurv1alpha1.GrantedSecret, prev centaurv1alpha1.GrantStatus,
-	isRole bool, bySecret map[string]client.Grant) (centaurv1alpha1.GrantStatus, error) {
+	isRole bool, bySecret map[string]client.Grant, entryBySecret map[string]string) (centaurv1alpha1.GrantStatus, error) {
 	obj, granteeID := s.Obj, s.Obj.Status.ID
 	secretID, err := resolveStaticSecret(ctx, s.Kube, s.API, obj.Namespace, e.StaticSecretRef, e.StaticSecret)
 	if err != nil {
 		return prev, err
 	}
+	if other, ok := entryBySecret[secretID]; ok {
+		return centaurv1alpha1.GrantStatus{SecretID: secretID},
+			skeleton.Terminal(centaurv1alpha1.ReasonInvalidSpec, "%s is the same secret (%s) as %s", secretEntryKey(e), secretID, other)
+	}
+	entryBySecret[secretID] = secretEntryKey(e)
 	if prev.GrantID != "" && prev.SecretID != secretID {
 		if err := s.API.DeleteGrant(ctx, prev.GrantID); err != nil && !client.IsNotFound(err) {
 			return prev, err

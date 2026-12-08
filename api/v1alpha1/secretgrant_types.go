@@ -38,6 +38,7 @@ type SecretGrantSpec struct {
 	// +listType=atomic
 	// +kubebuilder:validation:MinItems=1
 	// +kubebuilder:validation:MaxItems=256
+	// +kubebuilder:validation:XValidation:rule="self.all(x, self.exists_one(y, y == x))",message="secrets entries must be unique"
 	Secrets []GrantedSecret `json:"secrets"`
 }
 
