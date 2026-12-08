@@ -1,0 +1,65 @@
+# yaml-language-server: $schema=https://raw.githubusercontent.com/kyverno/chainsaw/main/.schemas/json/test-chainsaw-v1alpha1.json
+apiVersion: chainsaw.kyverno.io/v1alpha1
+kind: Test
+metadata:
+  name: role
+spec:
+  description: The sample Role is created in Centaur and deleted from it with the resource.
+  steps:
+    - name: sample is Ready
+      try:
+        - apply:
+            file: ../resources/api-key-secret.yaml
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_connection.yaml
+        - patch:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              metadata:
+                name: centaur
+              spec:
+                endpoint: ($values.endpoint)
+        - apply:
+            file: ../../../config/samples/centaur_v1alpha1_role.yaml
+        - assert:
+            resource:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Role
+              metadata:
+                name: platform
+              status:
+                (starts_with(id || '', 'role_')): true
+                (conditions[?type == 'Ready']):
+                  - status: 'True'
+                    reason: Reconciled
+        - assert:
+            resource:
+              apiVersion: events.k8s.io/v1
+              kind: Event
+              type: Normal
+              reason: Created
+              regarding:
+                kind: Role
+                name: platform
+    - name: deleted
+      try:
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Role
+              name: platform
+        - assert:
+            resource:
+              apiVersion: events.k8s.io/v1
+              kind: Event
+              type: Normal
+              reason: Deleted
+              regarding:
+                kind: Role
+                name: platform
+        - delete:
+            ref:
+              apiVersion: centaur.windkube.com/v1alpha1
+              kind: Connection
+              name: centaur
