@@ -1,2 +1,2 @@
-# centuar-operator
+# centaur-operator
 Centaur Kubernetes Operator
