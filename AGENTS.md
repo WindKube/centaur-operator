@@ -36,7 +36,8 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 
 ### Releases
 
-- Release Drafter v7 keeps a draft `v$RESOLVED_VERSION` from conventional PR titles (`feat:`, `fix:`, `docs:`, `feat!:`); `skip-changelog` hides a PR. Its `change-template` variables are `$TITLE`, `$NUMBER`, `$AUTHORS`; the `$CHANGE_*` names are left unsubstituted.
+- Release Drafter v7 keeps a draft `v$RESOLVED_VERSION` from conventional PR titles (`feat:`, `fix:`, `docs:`, `feat!:`); `skip-changelog` hides a PR. Its `change-template` variables are `$TITLE`, `$NUMBER`, `$AUTHOR`, `$AUTHORS`; the `$CHANGE_*` names are left unsubstituted. `$AUTHORS` also mentions commit co-authors (`@claude`), so the template uses `@$AUTHOR`.
+- Preview a draft from a branch with `gh workflow run release-drafter.yml --ref <branch> -f from=<tag> -f dry-run=true`; the config is read from that branch.
 
 ## Project Structure
 
