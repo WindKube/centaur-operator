@@ -17,6 +17,13 @@ limitations under the License.
 package controller
 
 import (
+	"bytes"
+	"encoding/json"
+	"net/http"
+	"strings"
+
+	centaurclient "github.com/WindKube/terraform-provider-centaur/pkg/client"
+	. "github.com/onsi/ginkgo/v2"
 	. "github.com/onsi/gomega"
 	metav1 "k8s.io/apimachinery/pkg/apis/meta/v1"
 	"sigs.k8s.io/controller-runtime/pkg/client"
@@ -37,4 +44,57 @@ func ready[T interface {
 		_, st := obj.Managed()
 		return st.Conditions
 	})
+}
+
+// createPrincipal creates a principal as Centaur would on first use. The bearer
+// API can't delete principals, so it outlives the test.
+func createPrincipal(foreignID string) *centaurclient.Principal {
+	GinkgoHelper()
+	body, err := json.Marshal(map[string]any{"data": map[string]any{"foreign_id": foreignID, "name": "envtest"}})
+	Expect(err).NotTo(HaveOccurred())
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, strings.TrimRight(centaurEndpoint, "/")+"/api/v1/principals", bytes.NewReader(body))
+	Expect(err).NotTo(HaveOccurred())
+	req.Header.Set(authorizationHeader, "Bearer "+centaurAPIKey)
+	req.Header.Set("Content-Type", "application/json")
+	resp, err := http.DefaultClient.Do(req)
+	Expect(err).NotTo(HaveOccurred())
+	defer func() { _ = resp.Body.Close() }()
+	Expect(resp.StatusCode).To(Equal(http.StatusCreated))
+	var out struct {
+		Data centaurclient.Principal `json:"data"`
+	}
+	Expect(json.NewDecoder(resp.Body).Decode(&out)).To(Succeed())
+	return &out.Data
+}
+
+// createSecret creates a static secret out of band and deletes it after the spec.
+func createSecret() *centaurclient.StaticSecret {
+	GinkgoHelper()
+	obj := newStaticSecret("", "")
+	s, err := centaurAPI.PutStaticSecret(ctx, obj.Spec.ForeignID, staticSecretInput(&obj.Spec, nil, nil))
+	Expect(err).NotTo(HaveOccurred())
+	DeferCleanup(func() { _ = centaurAPI.DeleteStaticSecret(ctx, s.ID) })
+	return s
+}
+
+func roleGrants(roleID string) []string {
+	GinkgoHelper()
+	grants, err := centaurAPI.ListRoleGrants(ctx, roleID)
+	Expect(err).NotTo(HaveOccurred())
+	ids := make([]string, 0, len(grants))
+	for _, g := range grants {
+		ids = append(ids, g.SecretID())
+	}
+	return ids
+}
+
+func principalGrants(principalID string) []string {
+	GinkgoHelper()
+	grants, err := centaurAPI.ListPrincipalGrants(ctx, principalID)
+	Expect(err).NotTo(HaveOccurred())
+	ids := make([]string, 0, len(grants))
+	for _, g := range grants {
+		ids = append(ids, g.SecretID())
+	}
+	return ids
 }
