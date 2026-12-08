@@ -188,17 +188,17 @@ func syncGrant(ctx context.Context, s *secretGrantScope, e centaurv1alpha1.Grant
 	if err != nil {
 		return prev, err
 	}
-	if other, ok := entryBySecret[secretID]; ok {
-		return centaurv1alpha1.GrantStatus{SecretID: secretID},
-			skeleton.Terminal(centaurv1alpha1.ReasonInvalidSpec, "%s is the same secret (%s) as %s", secretEntryKey(e), secretID, other)
-	}
-	entryBySecret[secretID] = secretEntryKey(e)
 	if prev.GrantID != "" && prev.SecretID != secretID {
 		if err := s.API.DeleteGrant(ctx, prev.GrantID); err != nil && !client.IsNotFound(err) {
 			return prev, err
 		}
 		prev.GrantID = ""
 	}
+	if other, ok := entryBySecret[secretID]; ok {
+		return centaurv1alpha1.GrantStatus{SecretID: secretID},
+			skeleton.Terminal(centaurv1alpha1.ReasonInvalidSpec, "%s is the same secret (%s) as %s", secretEntryKey(e), secretID, other)
+	}
+	entryBySecret[secretID] = secretEntryKey(e)
 	gs := centaurv1alpha1.GrantStatus{SecretID: secretID, GrantID: prev.GrantID}
 
 	owner, err := claimant(ctx, s.Kube, &centaurv1alpha1.SecretGrantList{}, grantClaimField,
