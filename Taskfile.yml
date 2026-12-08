@@ -265,9 +265,14 @@ tasks:
       vars: [IMG]
     cmds:
       - |
+        img='{{.IMG}}'
+        digest=""
+        case "$img" in *@*) digest="@${img#*@}"; img="${img%%@*}" ;; esac
+        repo="$(echo "$img" | sed -E 's/:[^:/]+$//')"
+        tag="$(echo "$img" | sed -nE 's/.*:([^:/]+)$/\1/p')"
+        test -n "$tag" || { echo "IMG needs a tag, e.g. repo:v1 or repo:v1@sha256:..."; exit 1; }
         "{{.HELM}}" upgrade --install "{{.HELM_RELEASE}}" dist/chart --namespace "{{.HELM_NAMESPACE}}" --create-namespace \
-          --set manager.image.repository="$(echo '{{.IMG}}' | sed -E 's/:[^:/]+$//')" \
-          --set manager.image.tag="$(echo '{{.IMG}}' | sed -nE 's/.*:([^:/]+)$/\1/p')" \
+          --set manager.image.repository="$repo" --set manager.image.tag="$tag$digest" \
           --wait --timeout 5m {{.HELM_ARGS | default ""}}
 
   helm:uninstall:

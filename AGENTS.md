@@ -42,7 +42,7 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 ### Helm chart
 
 - `dist/chart` was generated once with `kubebuilder edit --plugins=helm/v2-alpha` and is now hand-owned. The plugin refuses to run without a Makefile (`make build-installer`, `make manifests`); a throwaway one that delegates to `task` works. Its `test-chart.yml` workflow and `PROJECT` entry were dropped, so `kubebuilder alpha update` leaves the chart alone.
-- `hack/sync-chart.sh` (run by `task manifests`, so `task verify` catches drift) regenerates `templates/crd/*`, `templates/rbac/manager-role.yaml` and the `*-{admin,editor,viewer}-role.yaml` helpers from `config/`. Don't edit those by hand; everything else in the chart is. A new kind's CRD and helper roles show up on their own; a new manager flag needs a value plus an arg in `templates/manager/manager.yaml`.
+- `hack/sync-chart.sh` (run by `task manifests`, so `task verify` catches drift) regenerates `templates/crd/*`, `templates/rbac/manager-role.yaml` and the `*-{admin,editor,viewer}-role.yaml` helpers from `config/`. Don't edit those by hand; everything else in the chart is. A new kind's CRD and helper roles show up on their own; a new manager flag needs a value plus an arg in `templates/manager/manager.yaml`. `rbac.namespaced` was removed: the manager's cache watches all namespaces, so a namespaced Role would leave every informer at 403.
 - `ownerID` is required in the chart, while kustomize installs fall back to `cluster-<kube-system UID>`. That UID changes when the cluster is rebuilt, which breaks `IfOwned` re-adoption, so production installs set it explicitly.
 - `tool:helm` downloads the release tarball and checks its sha256: `go install helm.sh/helm/v4/cmd/helm` takes ~4 minutes cold.
 
@@ -60,7 +60,7 @@ Both suites run against the same stack: `task centaur:up` applies `test/e2e/cent
 - `--allowed-endpoints` (comma-separated URL prefixes, empty = any) restricts Connection endpoints; a prefix matches itself or anything under `prefix/`, never `prefix.evil.com`. Violations are `EndpointNotAllowed`. The API key client doesn't follow redirects.
 - The Connection probe is `GET /roles/lookup/infra`, which api-rs recreates on every start, so only a 2xx is Ready. A 404 means the endpoint isn't a Console (wrong host, proxy default backend, missing path prefix): `InvalidSpec`. 401/403 is `Unauthorized`.
 - A Connection keeps its finalizer while any kind listed in `controller.Dependents()` references it through the `.spec.connectionRef.name` field index; register every new kind there.
-- `Connection.spec.syncPeriod` has no CRD default: unset falls back to `--sync-period` (10m, Helm `syncPeriod`), so the operator-wide value applies to existing Connections too.
+- `Connection.spec.syncPeriod` has no CRD default: unset falls back to `--sync-period` (10m, Helm `syncPeriod`). The API server stores structural defaults in the object, so Connections created while the CRD still defaulted it keep `syncPeriod: 10m`; `kubectl patch cconn/<name> --type json -p '[{"op":"remove","path":"/spec/syncPeriod"}]'` hands them to the flag.
 - Gomega's default `Eventually` timeout is raised to 1m in the suite: the first reconcile waits for informer sync.
 
 ### Building a kind on the skeleton (`internal/skeleton`)
