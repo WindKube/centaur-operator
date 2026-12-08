@@ -45,6 +45,7 @@ rules:
   - centaur.windkube.com
   resources:
   - connections/status
+  - principalsandboxaccesses/status
   - roleassignments/status
   - roles/status
   - secretgrants/status
@@ -56,6 +57,7 @@ rules:
 - apiGroups:
   - centaur.windkube.com
   resources:
+  - principalsandboxaccesses
   - roleassignments
   - secretgrants
   - staticsecrets
